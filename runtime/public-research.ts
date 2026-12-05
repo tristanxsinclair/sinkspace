@@ -1,5 +1,8 @@
-import { lookup } from 'node:dns/promises';
+import { lookup as nodeLookup } from 'node:dns';
+import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
+import { Agent, fetch as undiciFetch } from 'undici';
+import type { Response as UndiciResponse } from 'undici';
 import { z } from 'zod';
 
 const MAX_SEARCH_RESULTS = 8;
@@ -25,6 +28,116 @@ export const PublicResearchRequestSchema = z.discriminatedUnion(
 
 export type PublicResearchRequest =
   z.infer<typeof PublicResearchRequestSchema>;
+
+/*
+ * DNS resolver contract used for every public fetch.
+ *
+ * The same validating lookup is used for pre-connection validation and for
+ * the socket connection itself, so there is no gap between the address we
+ * checked and the address we connect to.
+ */
+export type PublicResearchLookup = (
+  hostname: string,
+  options: {
+    family?: number | undefined;
+    all?: boolean | undefined;
+    verbatim?: boolean | undefined;
+  },
+  callback: (
+    error: Error | null,
+    address: string | Array<LookupAddress>,
+    family?: number
+  ) => void
+) => void;
+
+type LookupAddress = { address: string; family: number };
+
+let injectedLookup: PublicResearchLookup | null = null;
+
+const defaultLookup: PublicResearchLookup = (
+  hostname,
+  options,
+  callback
+) => {
+  nodeLookup(hostname, options, callback);
+};
+
+/*
+ * Test seam only: inject a deterministic resolver. Passing null restores
+ * the system resolver.
+ */
+export function setPublicResearchLookup(
+  lookup: PublicResearchLookup | null
+): void {
+  injectedLookup = lookup;
+}
+
+function baseLookup(): PublicResearchLookup {
+  return injectedLookup ?? defaultLookup;
+}
+
+/*
+ * Resolve, then refuse any private address before a socket is opened, and
+ * return only the first validated address so the connection can target
+ * nothing else.
+ */
+function validatingLookup(): PublicResearchLookup {
+  return (
+    hostname,
+    options,
+    callback
+  ) => {
+    baseLookup()(
+      hostname,
+      options,
+      (
+        error,
+        address
+      ) => {
+        if (error) {
+          callback(error, '', 4);
+          return;
+        }
+
+        const records = Array.isArray(address)
+          ? address
+          : [{ address, family: isIP(address) || 4 }];
+
+        if (records.length === 0) {
+          callback(new Error('PUBLIC_RESEARCH_DNS_EMPTY'), '', 4);
+          return;
+        }
+
+        for (const record of records) {
+          if (isPrivateAddress(record.address)) {
+            callback(new Error('PUBLIC_RESEARCH_PRIVATE_ADDRESS'), '', 4);
+            return;
+          }
+        }
+
+        const first = records[0]!;
+
+        callback(null, first.address, first.family);
+      }
+    );
+  };
+}
+
+let researchAgent: Agent | null = null;
+
+function publicResearchAgent(): Agent {
+  if (!researchAgent) {
+    researchAgent = new Agent({
+      connect: {
+        lookup: validatingLookup() as LookupFunction
+      },
+      headersTimeout: REQUEST_TIMEOUT_MS,
+      bodyTimeout: REQUEST_TIMEOUT_MS
+    });
+  }
+
+  return researchAgent;
+}
 
 export const PublicSearchResultSchema = z.strictObject({
   title: z.string().min(1).max(1_000),
@@ -255,11 +368,39 @@ async function assertPublicDns(
   url: URL
 ): Promise<void> {
   const addresses =
-    await lookup(
-      url.hostname,
-      {
-        all: true,
-        verbatim: true
+    await new Promise<Array<LookupAddress>>(
+      (
+        resolve,
+        reject
+      ) => {
+        validatingLookup()(
+          url.hostname,
+          {
+            all: true,
+            verbatim: true
+          },
+          (
+            error,
+            address
+          ) => {
+            if (error) {
+              reject(error);
+              return;
+            }
+
+            resolve(
+              Array.isArray(address)
+                ? address
+                : [
+                    {
+                      address,
+                      family:
+                        isIP(address) || 4
+                    }
+                  ]
+            );
+          }
+        );
       }
     );
 
@@ -291,7 +432,7 @@ async function boundedGet(
   raw: string,
   redirects = 0
 ): Promise<{
-  response: Response;
+  response: UndiciResponse;
   body: string;
   finalUrl: string;
   truncated: boolean;
@@ -326,13 +467,15 @@ async function boundedGet(
 
   try {
     const response =
-      await fetch(
+      await undiciFetch(
         url,
         {
           method: 'GET',
           redirect: 'manual',
           signal:
             controller.signal,
+          dispatcher:
+            publicResearchAgent(),
           headers: {
             'user-agent':
               'SinkClones-PublicResearch/1.0 (+read-only)',
