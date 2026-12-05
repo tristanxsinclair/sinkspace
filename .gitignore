@@ -11,3 +11,10 @@ agents/runs/
 .venv-lake/
 __pycache__/
 .pytest_cache/
+.env
+
+.openai/
+.lake_yange_state/
+.lake-yange-worktrees/
+dist/
+.test-academy-graduation/
