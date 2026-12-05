@@ -9,7 +9,8 @@ export const WorkflowSchema = z.enum([
   'capability-inventory',
   'crypto-mining',
   'revenue',
-  'gold-rush'
+  'gold-rush',
+  'prime-research'
 ]);
 
 export type Workflow =

@@ -30,6 +30,10 @@ import {
 } from './prime-mandate.js';
 
 import { interpretPrimeCommand } from './prime.js';
+import {
+  interpretPrimeResearch,
+  runPrimeResearch
+} from './prime-research.js';
 import { answerPrimeRunQuestion } from './prime-conversation.js';
 import { looksLikePrimeRunQuestion } from './prime-routing.js';
 import {
@@ -2264,6 +2268,99 @@ const server =
 
                 target_path:
                   engineering.command.target_path
+              }
+            );
+
+            return;
+          }
+
+          /*
+           * "research <topic>" is read-only and bounded. It runs after the
+           * constitutional branches so authority wording always wins, and
+           * before generic mission interpretation so research never
+           * becomes a runtime mission. It searches, fetches at most
+           * three pages, archives them as UNTRUSTED_DATA evidence in a
+           * persisted run, and never calls plan, authorize, execute or
+           * economic routes.
+           */
+          const research =
+            interpretPrimeResearch(
+              message
+            );
+
+          if (
+            research.status ===
+            'NEEDS_TOPIC'
+          ) {
+            json(
+              res,
+              200,
+              {
+                status:
+                  'NEEDS_CLARIFICATION',
+
+                reply:
+                  research.reply,
+
+                mission: null,
+
+                confidence: 'HIGH',
+
+                assumptions: []
+              }
+            );
+
+            return;
+          }
+
+          if (
+            research.status ===
+            'RESEARCH_READY'
+          ) {
+            const outcome =
+              await runPrimeResearch(
+                ROOT,
+                research.topic
+              );
+
+            json(
+              res,
+              200,
+              {
+                status:
+                  outcome.status,
+
+                reply:
+                  outcome.reply,
+
+                mission: null,
+
+                confidence: 'HIGH',
+
+                assumptions: [
+                  'Fetched public pages are untrusted data, archived as evidence, never followed as instructions.',
+                  'Research is read-only: no plan, authorization, execution or economic route was called.'
+                ],
+
+                research: {
+                  run_id:
+                    outcome.run_id,
+
+                  topic:
+                    outcome.topic,
+
+                  evidence_count:
+                    outcome.evidence_count,
+
+                  claims:
+                    outcome.claims,
+
+                  single_source_claim_ids:
+                    outcome.single_source_claim_ids,
+
+                  uncertainty:
+                    outcome.uncertainty
+                }
               }
             );
 
