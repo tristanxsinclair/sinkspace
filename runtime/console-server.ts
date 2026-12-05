@@ -43,8 +43,7 @@ import {
 } from './prime-mandate-planning.js';
 
 import {
-  interpretPrimeEngineering,
-  executePrimeEngineering
+  interpretPrimeEngineering
 } from './prime-engineering.js';
 
 import {
@@ -57,10 +56,6 @@ import {
   interpretPrimeConstitutionalEngineering
 } from './prime-constitutional-engineering.js';
 
-import {
-  constitutionalEngineeringReply,
-  executeConstitutionalEngineering
-} from './constitutional-engineering.js';
 import {
   MissionIntakeSchema,
   type MissionIntake
@@ -2098,31 +2093,22 @@ const server =
             authorizationAction.status ===
             'AUTHORIZE_PLAN'
           ) {
-            const {
-              authorizeConstitutionalPlan,
-              constitutionalAuthorizationReply
-            } =
-              await import(
-                './constitutional-authority.js'
-              );
-
-            const result =
-              await authorizeConstitutionalPlan(
-                ROOT,
-                authorizationAction.plan_id
-              );
-
+            /*
+             * Authority is never minted over HTTP.
+             * A human must sign with their operator key
+             * at the terminal.
+             */
             json(
               res,
               200,
               {
                 status:
-                  'FOUNDER_AUTHORIZATION_RECORDED',
+                  'HUMAN_ACTION_REQUIRED',
 
                 reply:
-                  constitutionalAuthorizationReply(
-                    result
-                  ),
+                  `Plan authorization requires a human at the terminal. ` +
+                  `HTTP cannot mint execution authority. Run: ` +
+                  `npm run clones:authorize -- <operator_id> ${authorizationAction.plan_id}`,
 
                 mission: null,
 
@@ -2130,7 +2116,7 @@ const server =
                   'HIGH',
 
                 assumptions: [
-                  'Authorization is bounded to one engineering mission.',
+                  'Authorization is signed with the operator key and verified against the enrolment registry.',
                   'Authorization does not itself execute engineering.',
                   'World Gate and high-consequence operations remain prohibited.'
                 ],
@@ -2139,10 +2125,7 @@ const server =
                   true,
 
                 engineering:
-                  false,
-
-                authorization:
-                  result.authorization
+                  false
               }
             );
 
@@ -2165,23 +2148,22 @@ const server =
             constitutionalExecution.status ===
             'EXECUTE_AUTHORIZATION'
           ) {
-            const result =
-              await executeConstitutionalEngineering(
-                ROOT,
-                constitutionalExecution.authorization_id
-              );
-
+            /*
+             * Consuming a one-shot authorization is an
+             * irreversible human decision. It never runs
+             * from an HTTP message.
+             */
             json(
               res,
               200,
               {
                 status:
-                  'CONSTITUTIONAL_ENGINEERING_COMPLETE',
+                  'HUMAN_ACTION_REQUIRED',
 
                 reply:
-                  constitutionalEngineeringReply(
-                    result
-                  ),
+                  `Executing an authorization requires a human at the terminal. ` +
+                  `HTTP cannot consume one-shot authority. Run: ` +
+                  `npm run clones:execute -- ${constitutionalExecution.authorization_id}`,
 
                 mission: null,
 
@@ -2198,16 +2180,7 @@ const server =
                   true,
 
                 engineering:
-                  true,
-
-                claim:
-                  result.claim,
-
-                engineering_receipt:
-                  result.engineering_receipt,
-
-                result:
-                  result.result
+                  false
               }
             );
 
@@ -2253,37 +2226,44 @@ const server =
               'ENGINEERING_READY' &&
             engineering.command
           ) {
-            const result =
-              await executePrimeEngineering(
-                ROOT,
-                engineering.command
-              );
-
+            /*
+             * Workshop engineering is never started from
+             * an HTTP message. It runs only through the
+             * signed constitutional flow at the terminal:
+             * clones:authorize (operator-signed plan) then
+             * clones:execute (human-confirmed one-shot).
+             */
             json(
               res,
               200,
               {
                 status:
-                  result.receipt.status ===
-                  'VERIFIED'
-                    ? 'ENGINEERING_VERIFIED'
-                    : 'ENGINEERING_REJECTED',
+                  'HUMAN_ACTION_REQUIRED',
 
                 reply:
-                  result.reply,
+                  'Workshop engineering cannot be started over HTTP. ' +
+                  'A human must authorize a constitutional plan at the terminal, then execute it: ' +
+                  'npm run clones:authorize -- <operator_id> <plan_id> && ' +
+                  'npm run clones:execute -- <authorization_id>',
 
                 mission: null,
 
                 confidence:
                   'HIGH',
 
-                assumptions: [],
+                assumptions: [
+                  'Engineering requires a plan frozen with an engineering specification.',
+                  'Authority is signed by the operator and bound to the plan digest.'
+                ],
 
-                engineering:
+                constitutional:
                   true,
 
-                receipt:
-                  result.receipt
+                engineering:
+                  false,
+
+                target_path:
+                  engineering.command.target_path
               }
             );
 
