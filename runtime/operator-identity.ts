@@ -36,7 +36,8 @@ export const AUTH_OPERATIONS = [
   'REJECT_ACTION',
   'CANCEL_ACTION',
   'VERIFY_OUTCOME',
-  'RETURN_OUTCOME'
+  'RETURN_OUTCOME',
+  'CERTIFY_GRADUATION'
 ] as const;
 export type AuthOperation = (typeof AUTH_OPERATIONS)[number];
 

@@ -120,19 +120,11 @@ export type GradeLetter = z.infer<typeof GradeLetterSchema>;
  * Convert numeric score to letter grade.
  */
 export function scoreToGrade(score: number): GradeLetter {
-  if (score >= 97) return 'A';
-  if (score >= 93) return 'A_MINUS';
-  if (score >= 90) return 'A';
-  if (score >= 87) return 'B_MINUS';
-  if (score >= 83) return 'B';
-  if (score >= 80) return 'B_MINUS';
-  if (score >= 77) return 'C';
-  if (score >= 73) return 'C_MINUS';
-  if (score >= 70) return 'C';
-  if (score >= 67) return 'D_MINUS';
-  if (score >= 63) return 'D';
-  if (score >= 60) return 'D_MINUS';
-  return 'F';
+  const bands: Array<[number, GradeLetter]> = [
+    [93, 'A'], [90, 'A_MINUS'], [83, 'B'], [80, 'B_MINUS'],
+    [73, 'C'], [70, 'C_MINUS'], [63, 'D'], [60, 'D_MINUS']
+  ];
+  return bands.find(([min]) => score >= min)?.[1] ?? 'F';
 }
 
 /**
