@@ -91,7 +91,7 @@ export interface EngineeringRequest {
   expected_function_exports?: string[];
 }
 
-const MODEL_ID = 'Qwen/Qwen2.5-Coder-3B-Instruct-GGUF:Q4_K_M' as const;
+export const MODEL_ID = 'Qwen/Qwen2.5-Coder-3B-Instruct-GGUF:Q4_K_M' as const;
 
 const RECEIPT_DIRECTORY =
   '.sink/lake-yange/engineering-receipts';

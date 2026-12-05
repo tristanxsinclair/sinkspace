@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import type { Citizen } from './lake-yange.js';
 import type { Authority } from './lake-yange.js';
 import { ZERO_AUTHORITY } from './lake-yange.js';
@@ -9,6 +11,17 @@ import {
   SocietyPermissionTier,
   AcademyEnrollmentStatus
 } from './academy-graduation-types.js';
+import { AcademyGraduationStore } from './academy-graduation-store.js';
+import {
+  currentCertification,
+  verifyChain
+} from './graduation-attestation.js';
+import {
+  canonical
+} from './operator-identity.js';
+import {
+  registryKeyResolver
+} from './constitutional-authority.js';
 
 /**
  * SOCIETY ELIGIBILITY GATE
@@ -41,16 +54,120 @@ export interface SocietyEligibilityCheck {
   authority: Authority;
 }
 
+export interface GraduationAttestationHashes {
+  model_sha256: string;
+  curriculum_sha256: string;
+  eval_suite_sha256: string;
+}
+
+export interface GraduationAttestationOptions {
+  /** Defaults to <repositoryRoot>/.sink/graduation-chain.jsonl. */
+  chainFile?: string;
+
+  /** Defaults to the operator enrolment registry (economic event log). */
+  resolveKey?: (operatorId: string) => Promise<string | null>;
+
+  now?: Date;
+
+  /** Defaults to the currently loaded runtime hashes (see currentRuntimeHashes). */
+  expected?: GraduationAttestationHashes;
+}
+
 export interface SocietyAuthorizationOptions {
   repositoryRoot?: string | undefined;
   api?: AcademyGraduationAPI | undefined;
+  attestation?: GraduationAttestationOptions | undefined;
+}
+
+/**
+ * Hashes of what the runtime is running RIGHT NOW. A graduation attestation
+ * only counts if it was certified against exactly these values:
+ *
+ * - model: the Forge local engineering model identity (development-grade:
+ *   the identity string is hashed, not the weights)
+ * - curriculum: the canonical curriculum currently loaded from graduation state
+ * - eval suite: the persisted eval scenario names and expectations
+ */
+export async function currentRuntimeHashes(
+  repositoryRoot: string
+): Promise<GraduationAttestationHashes> {
+  const [{ MODEL_ID }, { scenarios }, store] = await Promise.all([
+    import('./engineering-orchestrator.js'),
+    import('./eval-scenarios.js'),
+    Promise.resolve(new AcademyGraduationStore(repositoryRoot))
+  ]);
+
+  const curriculum = await store.getCurriculum();
+
+  const sha = (value: unknown): string =>
+    createHash('sha256').update(canonical(value), 'utf8').digest('hex');
+
+  return {
+    model_sha256: sha({ model_id: MODEL_ID }),
+    curriculum_sha256: sha(curriculum),
+    eval_suite_sha256: sha(scenarios.map(s => ({ name: s.name, expected: s.expected })))
+  };
 }
 
 class SocietyEligibilityService {
   private readonly api: AcademyGraduationAPI;
+  private readonly repositoryRoot: string | undefined;
+  private readonly attestation: GraduationAttestationOptions | undefined;
 
   constructor(options: SocietyAuthorizationOptions = {}) {
     this.api = options.api ?? getAcademyGraduationAPI(options);
+    this.repositoryRoot = options.repositoryRoot;
+    this.attestation = options.attestation;
+  }
+
+  /**
+   * Verify the agent's graduation against the signed, hash-chained
+   * attestation log. FAILS CLOSED: a broken chain, an unknown or revoked
+   * operator, an expired attestation or a hash mismatch against what the
+   * runtime is currently loading all mean "not eligible".
+   */
+  private async checkAttestedGraduation(
+    agentId: string
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const root = this.repositoryRoot ?? process.cwd();
+    const options = this.attestation;
+
+    const chainFile =
+      options?.chainFile ??
+      join(root, '.sink', 'graduation-chain.jsonl');
+
+    const resolveKey =
+      options?.resolveKey ??
+      registryKeyResolver(root);
+
+    const chain = await verifyChain(chainFile, resolveKey);
+
+    if (!chain.valid) {
+      return {
+        ok: false,
+        reason: `GRADUATION_CHAIN_INVALID:${chain.errors[0] ?? 'unknown'}`
+      };
+    }
+
+    const expected =
+      options?.expected ??
+      await currentRuntimeHashes(root);
+
+    const certification = currentCertification(
+      chain.attestations,
+      agentId,
+      expected,
+      options?.now ?? new Date()
+    );
+
+    if (!certification) {
+      return {
+        ok: false,
+        reason: 'GRADUATION_ATTESTATION_NOT_CURRENT'
+      };
+    }
+
+    return { ok: true };
   }
 
   /**
@@ -75,15 +192,26 @@ class SocietyEligibilityService {
     // is separate and must be checked independently
     const hasAuthority = this.checkOperationalAuthority(enrollment);
 
-    // The canonical rule: academy_status === "GRADUATED" is required
-    // But operational authority is checked separately
-    const allowed = eligibility.allowed && hasAuthority;
+    // Academy graduation alone is not enough: the graduation must be
+    // attested in the signed, hash-chained certification log and match
+    // what the runtime is currently loading. Fail closed.
+    const attestation = eligibility.allowed
+      ? await this.checkAttestedGraduation(agentId)
+      : ({ ok: true } as const);
+
+    // The canonical rule: academy_status === "GRADUATED" is required,
+    // the graduation must be attested, and operational authority is
+    // checked separately
+    const allowed = eligibility.allowed && hasAuthority && attestation.ok;
 
     // If not eligible due to graduation, that's the reason
     // If eligible but no authority, that's a different reason
+    // If graduated with authority but no current attestation, fail closed on it
     let reason = eligibility.reason;
     if (eligibility.allowed && !hasAuthority) {
       reason = 'OPERATIONAL_AUTHORITY_REQUIRED';
+    } else if (eligibility.allowed && hasAuthority && !attestation.ok) {
+      reason = attestation.reason;
     }
 
     return {
@@ -170,9 +298,12 @@ class SocietyEligibilityService {
     graduationCheck: boolean;
     authorityCheck: boolean;
   }> {
-    // First check graduation
+    // First check graduation (including the signed attestation chain)
     const eligibility = await this.api.isSocietyEligible(agentId);
-    const graduationCheck = eligibility.allowed;
+    const attestation = eligibility.allowed
+      ? await this.checkAttestedGraduation(agentId)
+      : ({ ok: true } as const);
+    const graduationCheck = eligibility.allowed && attestation.ok;
 
     // Then check specific authority for the action
     const authorityCheck = await this.checkActionAuthority(
@@ -180,13 +311,17 @@ class SocietyEligibilityService {
       action
     );
 
+    const reason = !eligibility.allowed
+      ? 'ACADEMY_GRADUATION_REQUIRED'
+      : !attestation.ok
+        ? attestation.reason
+        : authorityCheck
+          ? null
+          : `AUTHORITY_DENIED:${action}`;
+
     return {
       allowed: graduationCheck && authorityCheck,
-      reason: graduationCheck
-        ? authorityCheck
-          ? null
-          : `AUTHORITY_DENIED:${action}`
-        : `ACADEMY_GRADUATION_REQUIRED`,
+      reason,
       graduationCheck,
       authorityCheck
     };
