@@ -161,6 +161,58 @@ function boundStatement(
     .slice(0, 400);
 }
 
+function hostOf(
+  url: string
+): string {
+  try {
+    return new URL(url)
+      .hostname
+      .toLowerCase()
+      .replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+/*
+ * Suffix match only, so "gov.au.evil.com" is never treated as an
+ * Australian government host.
+ */
+function isAuTrustedHost(
+  host: string
+): boolean {
+  return (
+    host === 'gov.au' ||
+    host.endsWith('.gov.au') ||
+    host === 'edu.au' ||
+    host.endsWith('.edu.au')
+  );
+}
+
+/*
+ * .gov.au and .edu.au results are fetched first; all other hosts follow.
+ * Array#sort is stable, so the original order is kept within each group.
+ */
+export function rankSearchResults<
+  Result extends { url: string }
+>(
+  results: Result[]
+): Result[] {
+  return [...results].sort(
+    (a, b) =>
+      Number(
+        isAuTrustedHost(
+          hostOf(b.url)
+        )
+      ) -
+      Number(
+        isAuTrustedHost(
+          hostOf(a.url)
+        )
+      )
+  );
+}
+
 export async function runPrimeResearch(
   root: string,
   topic: string,
@@ -343,10 +395,9 @@ export async function runPrimeResearch(
 
   const pageEvidenceIds: string[] = [];
 
-  for (const result of searchResult.results.slice(
-    0,
-    MAX_EVIDENCE_PAGES
-  )) {
+  for (const result of rankSearchResults(
+    searchResult.results
+  ).slice(0, MAX_EVIDENCE_PAGES)) {
     let page: Extract<
       PublicResearchResult,
       { mode: 'fetch' }
@@ -703,7 +754,7 @@ export async function runPrimeResearch(
 
       `Topic: "${topic}".`,
 
-      `Archived ${evidence.length} evidence item(s) in run ${runId}.`,
+      `Archived ${pageEvidenceIds.length} fetched page(s) plus the search record in run ${runId}.`,
 
       `${singleSourceClaimIds.length} single-source claim(s) marked NEEDS_VERIFICATION.`,
 

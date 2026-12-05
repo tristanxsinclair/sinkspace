@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import {
   interpretPrimeResearch,
+  rankSearchResults,
   runPrimeResearch,
   type PrimeResearchOptions
 } from '../runtime/prime-research.js';
@@ -397,6 +398,16 @@ test(
       )
     );
 
+    assert.match(
+      outcome.reply,
+      /Archived 2 fetched page\(s\) plus the search record in run /
+    );
+
+    assert.doesNotMatch(
+      outcome.reply,
+      /evidence item\(s\)/
+    );
+
     const files =
       await listFiles(root);
 
@@ -518,6 +529,52 @@ test(
       files,
       [
         `.sink/runs/${outcome.run_id}.json`
+      ]
+    );
+  }
+);
+
+test(
+  'rankSearchResults fetches gov.au and edu.au hosts first, keeping original order within groups',
+  () => {
+    const ranked = rankSearchResults([
+      { url: 'https://blog.example.com/a' },
+      { url: 'https://www.education.gov.au/guide' },
+      { url: 'https://example.org/b' },
+      { url: 'https://unimelb.edu.au/paper' },
+      { url: 'https://gov.au/portal' },
+      { url: 'https://news.example.com/c' }
+    ]);
+
+    assert.deepEqual(
+      ranked.map(result => result.url),
+      [
+        'https://www.education.gov.au/guide',
+        'https://unimelb.edu.au/paper',
+        'https://gov.au/portal',
+        'https://blog.example.com/a',
+        'https://example.org/b',
+        'https://news.example.com/c'
+      ]
+    );
+  }
+);
+
+test(
+  'rankSearchResults does not trust suffix-spoofed hosts',
+  () => {
+    const ranked = rankSearchResults([
+      { url: 'https://gov.au.evil.com/spoof' },
+      { url: 'https://legitimate.gov.au/real' },
+      { url: 'https://notgov.au.education.evil.example/also-spoofed' }
+    ]);
+
+    assert.deepEqual(
+      ranked.map(result => result.url),
+      [
+        'https://legitimate.gov.au/real',
+        'https://gov.au.evil.com/spoof',
+        'https://notgov.au.education.evil.example/also-spoofed'
       ]
     );
   }

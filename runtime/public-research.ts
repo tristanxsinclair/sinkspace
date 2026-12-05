@@ -81,7 +81,7 @@ function baseLookup(): PublicResearchLookup {
  * return only the first validated address so the connection can target
  * nothing else.
  */
-function validatingLookup(): PublicResearchLookup {
+export function validatingLookup(): PublicResearchLookup {
   return (
     hostname,
     options,
@@ -621,6 +621,44 @@ function unwrapDuckDuckGoUrl(
   }
 }
 
+/*
+ * DuckDuckGo interleaves sponsored results and tracking redirects.
+ * Anything served from duckduckgo.com itself (including y.js ad landings)
+ * or carrying ad parameters is an advertisement, not evidence.
+ */
+function isAdOrTrackingUrl(
+  candidate: string
+): boolean {
+  try {
+    const parsed =
+      new URL(candidate);
+
+    const host =
+      parsed.hostname
+        .toLowerCase()
+        .replace(/\.$/, '');
+
+    if (
+      host === 'duckduckgo.com' ||
+      host.endsWith('.duckduckgo.com')
+    ) {
+      return true;
+    }
+
+    return [
+      'ad_domain',
+      'ad_provider',
+      'ad_type'
+    ].some(parameter =>
+      parsed.searchParams.has(
+        parameter
+      )
+    );
+  } catch {
+    return true;
+  }
+}
+
 export function parseDuckDuckGoHtml(
   html: string
 ): Array<{
@@ -693,6 +731,12 @@ export function parseDuckDuckGoHtml(
       );
 
     if (!url) {
+      continue;
+    }
+
+    if (
+      isAdOrTrackingUrl(url)
+    ) {
       continue;
     }
 
