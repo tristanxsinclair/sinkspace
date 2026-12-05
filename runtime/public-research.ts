@@ -95,7 +95,7 @@ function validatingLookup(): PublicResearchLookup {
         address
       ) => {
         if (error) {
-          callback(error, '', 4);
+          callback(error as NodeJS.ErrnoException, '', 4);
           return;
         }
 
@@ -104,20 +104,27 @@ function validatingLookup(): PublicResearchLookup {
           : [{ address, family: isIP(address) || 4 }];
 
         if (records.length === 0) {
-          callback(new Error('PUBLIC_RESEARCH_DNS_EMPTY'), '', 4);
+          callback(new Error('PUBLIC_RESEARCH_DNS_EMPTY') as NodeJS.ErrnoException, '', 4);
           return;
         }
 
         for (const record of records) {
           if (isPrivateAddress(record.address)) {
-            callback(new Error('PUBLIC_RESEARCH_PRIVATE_ADDRESS'), '', 4);
+            callback(new Error('PUBLIC_RESEARCH_PRIVATE_ADDRESS') as NodeJS.ErrnoException, '', 4);
             return;
           }
         }
 
         const first = records[0]!;
 
-        callback(null, first.address, first.family);
+        if ((options as { all?: boolean } | undefined)?.all) {
+          (callback as unknown as (e: null, a: Array<{ address: string; family: number }>) => void)(
+            null,
+            [{ address: first.address, family: first.family }]
+          );
+        } else {
+          callback(null, first.address, first.family);
+        }
       }
     );
   };
