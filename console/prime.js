@@ -4,6 +4,32 @@
   let proposedMission = null;
   let busy = false;
 
+  async function postJson(url, body) {
+    const response =
+      await fetch(
+        url,
+        {
+          method: 'POST',
+
+          headers: {
+            'Content-Type':
+              'application/json',
+
+            'x-lake-yange-operator':
+              'console'
+          },
+
+          body:
+            JSON.stringify(body)
+        }
+      );
+
+    const result =
+      await response.json().catch(() => ({}));
+
+    return { response, result };
+  }
+
   function escapeHtml(value) {
     return String(value)
       .replaceAll('&', '&amp;')
@@ -426,26 +452,11 @@
     );
 
     try {
-      const response =
-        await fetch(
+      const { response, result } =
+        await postJson(
           '/api/prime/message',
-          {
-            method: 'POST',
-
-            headers: {
-              'Content-Type':
-                'application/json'
-            },
-
-            body:
-              JSON.stringify({
-                message
-              })
-          }
+          { message }
         );
-
-      const result =
-        await response.json();
 
       if (!response.ok) {
         throw new Error(
@@ -500,24 +511,11 @@
       const body =
         proposedMission;
 
-      const response =
-        await fetch(
+      const { response, result } =
+        await postJson(
           '/api/prime/deploy',
-          {
-            method: 'POST',
-
-            headers: {
-              'Content-Type':
-                'application/json'
-            },
-
-            body:
-              JSON.stringify(body)
-          }
+          body
         );
-
-      const result =
-        await response.json();
 
       if (!response.ok) {
         throw new Error(

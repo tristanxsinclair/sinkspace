@@ -116,13 +116,37 @@ const PRESERVED_RUN_ROOT = path.join(
   'runs'
 );
 
-const HOST = '0.0.0.0';
+const HOST = process.env.SINK_CONSOLE_HOST ?? '127.0.0.1';
 const PORT = Number(
   process.env.SINK_CONSOLE_PORT ?? 4317
 );
 
 let activeRunProcess:
   ReturnType<typeof spawn> | null = null;
+
+
+const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, `[::1]:${PORT}`]);
+const ALLOWED_ORIGINS = new Set([...ALLOWED_HOSTS].map(h => `http://${h}`));
+
+function guard(req: http.IncomingMessage, res: http.ServerResponse): boolean {
+  if (!ALLOWED_HOSTS.has(req.headers.host ?? '')) {
+    json(res, 421, { error: 'Bad host.' });
+    return false;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const origin = req.headers.origin;
+    const ct = String(req.headers['content-type'] ?? '');
+    if (
+      (origin && !ALLOWED_ORIGINS.has(origin)) ||
+      req.headers['x-lake-yange-operator'] !== 'console' ||
+      !ct.startsWith('application/json')
+    ) {
+      json(res, 403, { error: 'Mutating requests must come from the local console.' });
+      return false;
+    }
+  }
+  return true;
+}
 
 let activeRunStartedAt:
   string | null = null;
@@ -1551,6 +1575,7 @@ const server =
       res
     ) => {
       try {
+        if (!guard(req, res)) return;
         const url =
           new URL(
             req.url ?? '/',

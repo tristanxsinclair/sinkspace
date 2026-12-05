@@ -12,6 +12,9 @@ async function api(url, options = {}) {
   if (!response.ok) throw new Error(data.error ?? `${response.status} ${response.statusText}`);
   return data;
 }
+function postJson(url, body) {
+  return api(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lake-yange-operator': 'console' }, body: JSON.stringify(body) });
+}
 function agents() { return (state.projection?.agent_records ?? []).map(agent => ({ ...agent, id: agent.system_id, enabled: agent.presence !== 'OFFLINE', purpose: agent.role, capabilities: agent.granted_authority ?? [] })); }
 function runs() { return state.runs ?? []; }
 function badge(value = 'UNKNOWN') { const good = ['ONLINE', 'COMPLETED', 'VERIFIED', 'PASS', 'ACTIVE'].includes(value); return `<span class="badge ${good ? 'good' : 'muted'}"><span class="status-dot ${good ? 'live' : ''}"></span>${esc(value)}</span>`; }
@@ -65,7 +68,7 @@ function academyPage() { const academy = state.academy || {}; const students = a
   const totalStudents = students.length; const totalAssignments = assignments.length; const completedAssignments = grades.filter(g => g.passed).length; const failedAssignments = grades.filter(g => !g.passed).length;
   const activeStudents = students.filter(s => s.enrolled).length;
   const studentListHtml = students.length > 0 ? `<div class="student-list">${students.map(student => { const studentAssignments = assignments.filter(a => a.citizen_id === student.citizen_id); const completed = studentAssignments.filter(a => a.status === 'GRADED').length; const active = studentAssignments.filter(a => a.status === 'ASSIGNED' || a.status === 'SUBMITTED').length; const failed = studentAssignments.filter(a => a.status === 'FAILED').length; const totalForStudent = studentAssignments.length; return `<article class="student-card" data-student-id="${esc(student.citizen_id)}"><div class="student-card-header"><span class="student-sigil">${student.capability_score >= 0.75 ? '✦' : student.capability_score >= 0.5 ? '◈' : '◌'}</span><div><strong>${esc(student.citizen_id)}</strong><span class="student-status ${student.enrolled ? 'enrolled' : 'not-enrolled'}">${student.enrolled ? 'ENROLLED' : 'NOT ENROLLED'}</span></div></div><div class="student-stats"><span>${completed} completed</span><span class="separator">|</span><span>${active} active</span><span class="separator">|</span><span>${failed} failed</span><span class="separator">|</span><span class="score">Score: ${(student.capability_score * 100).toFixed(0)}%</span></div>${totalForStudent > 0 ? studentProgressBar(student, totalForStudent) : ''}</article>`; }).join('')}</div>` : empty('No students enrolled', 'The Academy has no enrolled students yet.'); const assignmentListHtml = assignments.length > 0 ? `<div class="assignment-list">${assignments.slice(0, 20).map(assignment => { const student = students.find(s => s.citizen_id === assignment.citizen_id); const submission = submissions.find(s => s.assignment_id === assignment.assignment_id); const grade = grades.find(g => g.assignment_id === assignment.assignment_id); return `<div class="assignment-card ${assignment.status.toLowerCase()}"><div class="assignment-header"><span class="assignment-icon">${assignment.kind === 'EXAM' ? '✦' : assignment.kind === 'PRACTICAL' ? '◈' : '◌'}</span><strong>${esc(assignment.course_id)}</strong><span class="mono">${esc(assignment.assignment_id.slice(0, 16))}</span></div><div class="assignment-body"><p>${esc(assignment.objective.slice(0, 120))}${assignment.objective.length > 120 ? '...' : ''}</p></div><div class="assignment-footer"><span class="student-id">${esc(assignment.citizen_id)}</span><span class="status ${assignment.status.toLowerCase()}">${esc(assignment.status)}</span>${grade ? `<span class="grade ${grade.passed ? 'pass' : 'fail'}">${grade.passed ? 'PASS' : 'FAIL'}</span>` : ''}</div></div>`; }).join('')}${assignments.length > 20 ? `<p class="muted-copy">Showing 20 of ${assignments.length} assignments</p>` : ''}</div>` : empty('No assignments', 'No Academy assignments have been created yet.'); return `<div class="page-view">${head('CIVILIZATION / LEARNING', 'Academy', '<span class="panel-meta">PERSISTED ACADEMY STATE</span>')}${primeCommandBlock()}<div class="metric-grid">${metric('STUDENTS', totalStudents, 'gold')}${metric('ACTIVE', activeStudents)}${metric('ASSIGNMENTS', totalAssignments)}${metric('COMPLETED', completedAssignments, 'good')}${metric('FAILED', failedAssignments)}${metric('EVALUATIONS', evaluations.length)}</div><section class="panel academy-overview-panel"><span class="eyebrow">OVERVIEW</span><h3>Academy Learning System</h3><p class="muted-copy">Educational authority only. All work is evidence-based and independently evaluated.</p><div class="academy-status-grid"><div><span>Last Cycle</span><strong>${academy.last_cycle_at ? stamp(academy.last_cycle_at) : 'Never'}</strong></div><div><span>Graduation Rate</span><strong>${totalStudents > 0 ? `${Math.round((activeStudents / totalStudents) * 100)}%` : '0%'}</strong></div><div><span>Pass Rate</span><strong>${totalAssignments > 0 ? `${Math.round((completedAssignments / totalAssignments) * 100)}%` : '0%'}</strong></div></div></section><section class="panel students-panel">${head('STUDENTS', 'Agent Learning Progress', '<span class="panel-meta">' + totalStudents + ' ENROLLED</span>')}${studentListHtml}</section><section class="panel assignments-panel">${head('ASSIGNMENTS', 'Current Work', '<span class="panel-meta">' + totalAssignments + ' TOTAL</span>')}${assignmentListHtml}</section></div>`; }
-async function economyAct(body) { try { const r = await fetch('/api/lake-yange/economy/actions', { method: 'POST', headers: { 'content-type': 'application/json', 'x-lake-yange-operator': 'console' }, body: JSON.stringify(body) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Refused'); await refresh(); return true; } catch (e) { alert(`Refused by governance layer: ${e.message}`); return false; } }
+async function economyAct(body) { try { await postJson('/api/lake-yange/economy/actions', body); await refresh(); return true; } catch (e) { alert(`Refused by governance layer: ${e.message}`); return false; } }
 window.economyAct = economyAct;
 const findAction = id => (state.economy?.wealth?.loop?.recent_actions || []).find(x => x.action_id === id);
 const humanOp = (op, id, extra = {}) => { const a = findAction(id); if (!a) { alert('Action not found. Refresh and retry.'); return Promise.resolve(false); } return economyAct({ op, action_id: id, scope_hash: a.scope_hash, ...extra }); };
@@ -163,17 +166,9 @@ async function executePrimeCommand(event) {
   let response;
   let refreshAfterResponse = false;
   try {
-    response = await api('/api/prime/message', {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({message})
-    });
+    response = await postJson('/api/prime/message', {message});
     if (response.status === 'NEEDS_CLARIFICATION' && !response.engineering && !response.constitutional) {
-      const agentResponse = await api('/api/prime/agent-command', {
-        method: 'POST',
-        headers: {'content-type': 'application/json'},
-        body: JSON.stringify({command: message})
-      });
+      const agentResponse = await postJson('/api/prime/agent-command', {command: message});
       if (agentResponse.status !== 'UNSUPPORTED') response = agentResponse;
     }
     if (response.status === 'READY' && response.mission) {
@@ -208,11 +203,7 @@ async function launchPrimeMission() {
   button.disabled = true;
   button.textContent = 'Starting mission...';
   try {
-    const started = await api('/api/prime/deploy', {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify(mission)
-    });
+    const started = await postJson('/api/prime/deploy', mission);
     state.pendingPrimeMission = null;
     await refresh();
     const refreshedResult = $('#prime-command-result');
@@ -223,7 +214,7 @@ async function launchPrimeMission() {
     result.insertAdjacentHTML('beforeend', `<span class="error-message">${esc(error.message)}</span>`);
   }
 }
-async function runCycle() { const button = document.querySelector('[data-run-cycle]'); if (button) button.disabled = true; try { await api('/api/lake-yange/autonomous/cycle', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dry_run: true }) }); await refresh(); } catch (error) { if (button) button.textContent = error.message; } }
+async function runCycle() { const button = document.querySelector('[data-run-cycle]'); if (button) button.disabled = true; try { await postJson('/api/lake-yange/autonomous/cycle', { dry_run: true }); await refresh(); } catch (error) { if (button) button.textContent = error.message; } }
 async function refresh() { try { const [projection, runList, economy, academy, cycles] = await Promise.all([api('/api/lake-yange/world'), api('/api/runs'), api('/api/lake-yange/economy'), api('/api/lake-yange/academy'), api('/api/lake-yange/autonomous/cycles')]); state.projection = projection; state.runs = runList || []; state.economy = economy; state.academy = academy; state.cycles = cycles || []; $('#footer-status').textContent = 'SYSTEM ONLINE'; $('#sidebar-runtime').textContent = 'CONNECTED'; $('#footer-agents').textContent = agents().length; $('#footer-sync').textContent = clock(new Date()); render(); } catch (error) { $('#footer-status').textContent = 'PROJECTION UNAVAILABLE'; $('#sidebar-runtime').textContent = 'OFFLINE'; $('#app').innerHTML = `<div class="page-view"><div class="error-state"><span class="empty-glyph">!</span><span class="eyebrow">SYSTEM DATA UNAVAILABLE</span><h2>Lake Yange could not load its projection.</h2><p>The persisted world state is not reachable from this console.</p><button class="primary-button" id="retry-button" type="button">Retry connection</button><details><summary>Technical details</summary><code>${esc(error.message)}</code></details></div></div>`; $('#retry-button')?.addEventListener('click', refresh); } }
 function focusPrimeCommand() { if (state.view !== 'overview') navigate('overview'); $('#prime-command-input')?.focus(); }
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => navigate(item.dataset.view))); $('#open-nav').addEventListener('click', openNav); $('#close-nav').addEventListener('click', closeNav); $('#scrim').addEventListener('click', closeNav); $('#close-drawer').addEventListener('click', closeDrawer); $('#refresh-button').addEventListener('click', refresh); $('#ask-prime-trigger').addEventListener('click', focusPrimeCommand); $('#command-trigger').addEventListener('click', openPalette); $('#close-palette').addEventListener('click', closePalette); $('#command-input').addEventListener('input', event => renderCommands(event.target.value)); document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openPalette(); } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); focusPrimeCommand(); } if (event.key === 'Escape') { closeDrawer(); closeNav(); if ($('#command-palette').open) closePalette(); } }); document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && event.target.id === 'prime-command-input') { event.preventDefault(); $('#prime-command-form')?.requestSubmit(); } }); await refresh(); setInterval(refresh, 15000);
