@@ -113,9 +113,11 @@ function memoryId(
 }
 
 export class LakeYangeAgentStore {
-  constructor(
-    private readonly path = DEFAULT_PATH
-  ) {}
+    private readonly path;
+
+  constructor(path = DEFAULT_PATH) {
+    this.path = path ?? DEFAULT_PATH;
+  }
 
   async load(): Promise<AgentRuntimeState> {
     try {
@@ -179,11 +181,12 @@ export class LakeYangeAgentStore {
 }
 
 export class LakeYangeAgentRuntime {
-  constructor(
-    private readonly commons: ModelCommons,
-    private readonly store =
-      new LakeYangeAgentStore()
-  ) {}
+    private readonly commons: ModelCommons;
+  private readonly store: LakeYangeAgentWorldStore;
+
+  constructor(commons: ModelCommons, store = new LakeYangeAgentStore()) {
+    this.commons = commons;
+    this.store = store;}
 
   private async ensureAgent(
     citizen: Citizen,

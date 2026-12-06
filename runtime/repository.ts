@@ -11,7 +11,11 @@ export interface RepositoryReader {
 }
 export const PERMITTED_FILES = Object.freeze(['README.md','package.json','.github/workflows/static.yml','.github/workflows/ci.yml','dist/index.html','dist/app.js','dist/styles.css','dist/release.json','dist/404.html','dist/robots.txt','dist/sitemap.xml','dist/mark.svg']);
 export class GitRepository implements RepositoryReader {
-  private constructor(public readonly root: string) {}
+  private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
   static async open(root: string): Promise<GitRepository> {
     const resolved = await realpath(root);
     const repo = new GitRepository(resolved);

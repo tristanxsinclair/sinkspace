@@ -285,7 +285,11 @@ export function verifyReceipt(receipt: Receipt): void {
 }
 export class FileRunStore implements RunStore {
   private readonly writes = new Map<string, Promise<void>>();
-  constructor(private readonly directory: string) {}
+    private readonly directory: string;
+
+  constructor(directory: string) {
+    this.directory = directory;
+  }
   private async init(): Promise<void> {
     await mkdir(this.directory, {recursive:true,mode:0o700});
     if ((await lstat(this.directory)).isSymbolicLink()) throw new ControlError('STORE_SYMLINK');

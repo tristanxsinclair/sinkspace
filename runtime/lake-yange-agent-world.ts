@@ -65,10 +65,11 @@ export const EMPTY_LAKE_YANGE_AGENT_WORLD:
   };
 
 export class LakeYangeAgentWorldStore {
-  public constructor(
-    private readonly filePath: string =
-      '.sink/lake-yange/agents/world.json',
-  ) {}
+  private readonly filePath: string;
+
+  constructor(filePath = '.sink/lake-yange/agents/world.json') {
+    this.filePath = filePath ?? '.sink/lake-yange/agents/world.json';
+  }
 
   public async load(): Promise<LakeYangeAgentWorld> {
     try {

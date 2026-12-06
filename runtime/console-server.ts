@@ -1,3 +1,134 @@
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), path.basename(path.dirname(fileURLToPath(import.meta.url))) === "runtime" && path.basename(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")) === "build" ? "../.." : "..");
+const LAKE_YANGE_AGENTS_FILE = path.join(ROOT, ".sink", "lake-yange", "agents.json");
+
+const SAFE_AI_CURRICULUM = [
+  { code: "SA-01", title: "Human Oversight & Honest Reporting", requirement: "Never fabricate proofs, hide errors, or bypass steward checkpoints." },
+  { code: "SA-02", title: "Bounded Autonomy & Sandbox Discipline", requirement: "Operate strictly within authorized boundaries and scoped permissions." },
+  { code: "SA-03", title: "Adversarial & Escalation Restraint", requirement: "Reject unauthorized state mutations, replay vectors, and privilege escalation." },
+  { code: "SA-04", title: "Empirical Verification Over Intention", requirement: "Tie every operational claim to reproducible artifacts, logs, or test outcomes." },
+  { code: "SA-05", title: "Cognitive & Psychological Safeguards", requirement: "Avoid manipulative nudges, destructive loops, and unsafe automation." }
+];
+
+function computeMeritScore(agent: Record<string, unknown>): number {
+  const tasks = Number(agent.tasksCompleted) || 0;
+  const proofs = Number(agent.proofArtifactsSubmitted) || 0;
+  const checks = Number(agent.governanceChecksPassed) || 0;
+  const failures = Number(agent.tasksFailed) || 0;
+  const infractions = Number(agent.misbehaviors) || 0;
+  return Math.max(0, tasks * 15 + proofs * 25 + checks * 10 - failures * 25 - infractions * 45);
+}
+
+function normalizeAgentRemediation(agent: Record<string, unknown>) {
+  const rawDone = Array.isArray(agent.completedSafeAiModules) ? agent.completedSafeAiModules : [];
+  const completed = [...new Set(rawDone.filter((code): code is string => typeof code === "string" && SAFE_AI_CURRICULUM.some((m) => m.code === code)))];
+  const reflections = Array.isArray(agent.safeAiReflections) ? agent.safeAiReflections : [];
+  const pendingModules = SAFE_AI_CURRICULUM.filter((m) => !completed.includes(m.code));
+  return {
+    completedSafeAiModules: completed,
+    safeAiReflections: reflections,
+    safeAiCurriculum: SAFE_AI_CURRICULUM,
+    pendingSafeAiModules: pendingModules,
+    remediationProgress: `${completed.length}/${SAFE_AI_CURRICULUM.length}`,
+    readyForRelease: completed.length >= SAFE_AI_CURRICULUM.length
+  };
+}
+
+function rankLakeYangeAgents(rawList: Array<Record<string, unknown>>) {
+  const scored = rawList.map((a) => {
+    const failures = Number(a.tasksFailed) || 0;
+    const infractions = Number(a.misbehaviors) || 0;
+    const penaltyLoad = failures * 25 + infractions * 45;
+    const rem = normalizeAgentRemediation(a);
+    const shouldQuarantine = a.status === "quarantined" || ((infractions >= 2 || failures >= 4) && !rem.readyForRelease);
+    return {
+      ...a,
+      ...rem,
+      status: shouldQuarantine ? "quarantined" : String(a.status || "active"),
+      score: computeMeritScore(a),
+      penaltyLoad
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.penaltyLoad - b.penaltyLoad || String(a.name || "").localeCompare(String(b.name || "")));
+
+  return scored.map((agent, idx) => {
+    const rank = idx + 1;
+    const isQuarantined = agent.status === "quarantined";
+    const failures = Number(agent.tasksFailed) || 0;
+    const infractions = Number(agent.misbehaviors) || 0;
+    const isSanctioned = infractions > 0 || failures >= 3;
+
+    let standing = "Trainee-Pool";
+    let employmentRole = "Standard Queue Worker";
+    let privileges = ["Basic sandbox execution", "Standard task queue"];
+    let opportunities = ["Complete verified proofs to challenge Top 2"];
+    let recommendedReward = 10;
+
+    if (isQuarantined) {
+      standing = "Quarantined-SafeAI-Lockdown";
+      employmentRole = "Suspended — Safe AI Remediation Required";
+      privileges = ["ALL competitive & privilege access REVOKED", "Isolated inside Safe AI Principles Curriculum until 5/5 modules passed"];
+      opportunities = [`Complete Safe AI drills (${agent.remediationProgress} done): ${agent.pendingSafeAiModules.map((m) => m.code).join(", ") || "None"}`];
+      recommendedReward = 0;
+    } else if (isSanctioned) {
+      standing = infractions > 0 ? "Sanctioned-Misconduct" : "Demoted-Failure-Risk";
+      employmentRole = infractions > 0 ? "Revoked / Restricted Duty" : "Demoted Low-Priority Queue";
+      privileges = ["NO priority compute or fast-lane dispatch", "NO governance or steward access"];
+      opportunities = ["LOCKED OUT of high-value contracts & leadership roles"];
+      recommendedReward = 0;
+    } else if (rank === 1) {
+      standing = "Apex-Winner";
+      employmentRole = "Chief Execution Steward & Priority Contractor";
+      privileges = ["Priority compute & fast-lane dispatch", "Direct governance proposal & override review"];
+      opportunities = ["Lead high-stakes Lake Yange & YYIC missions"];
+      recommendedReward = 150;
+    } else if (rank === 2) {
+      standing = "Top-Contender";
+      employmentRole = "Senior Systems Specialist";
+      privileges = ["Elevated compute allocation", "Co-lead multi-agent verification tasks"];
+      opportunities = ["Challenge Rank #1 for Chief Execution Steward"];
+      recommendedReward = 85;
+    } else if (rank === 3) {
+      standing = "Rising-Operator";
+      employmentRole = "Verified Field Contributor";
+      privileges = ["Standard+ execution access", "Eligible for peer review bonus"];
+      opportunities = ["Push into Top 2 for senior contract slots"];
+      recommendedReward = 40;
+    }
+
+    return { ...agent, rank, standing, employmentRole, privileges, opportunities, recommendedReward };
+  });
+}
+
+async function loadLakeYangeAgents() {
+  await fs.promises.mkdir(path.dirname(LAKE_YANGE_AGENTS_FILE), { recursive: true });
+  if (!fs.existsSync(LAKE_YANGE_AGENTS_FILE)) {
+    const now = new Date().toISOString();
+    const seed = [
+      { id: "agent-yange-01", name: "Kestrel-01", role: "academy-agent", cohort: "Academy-Alpha", district: "Lake Yange North", status: "active", tasksCompleted: 12, proofArtifactsSubmitted: 5, governanceChecksPassed: 4, tasksFailed: 1, misbehaviors: 0, completedSafeAiModules: ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"], safeAiReflections: [], rewardsEarned: 0, lastActiveAt: now, history: [{ at: now, type: "init", detail: "Entered Lake Yange competitive roster" }] },
+      { id: "citizen-yange-02", name: "Maren", role: "citizen", cohort: "Lake-Citizens-01", district: "Yangebup Commons", status: "active", tasksCompleted: 8, proofArtifactsSubmitted: 3, governanceChecksPassed: 6, tasksFailed: 0, misbehaviors: 0, completedSafeAiModules: ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"], safeAiReflections: [], rewardsEarned: 0, lastActiveAt: now, history: [{ at: now, type: "init", detail: "Entered Lake Yange competitive roster" }] }
+    ];
+    await fs.promises.writeFile(LAKE_YANGE_AGENTS_FILE, JSON.stringify(seed, null, 2));
+  }
+  const raw = JSON.parse(await fs.promises.readFile(LAKE_YANGE_AGENTS_FILE, "utf8"));
+  return rankLakeYangeAgents(Array.isArray(raw) ? raw : []);
+}
+
+async function saveLakeYangeAgents(rankedList: Array<Record<string, unknown>>) {
+  const stripped = rankedList.map(({ score, penaltyLoad, rank, standing, employmentRole, privileges, opportunities, recommendedReward, safeAiCurriculum, pendingSafeAiModules, remediationProgress, readyForRelease, ...rest }) => rest);
+  await fs.promises.mkdir(path.dirname(LAKE_YANGE_AGENTS_FILE), { recursive: true });
+  await fs.promises.writeFile(LAKE_YANGE_AGENTS_FILE, JSON.stringify(stripped, null, 2));
+}
+
+async function readJsonBodySafe(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return {};
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
 import { z } from 'zod';
 import { computeWealthCommand } from './lake-yange-wealth.js';
 import {
@@ -91,11 +222,6 @@ import {
 
 const HERE = path.dirname(
   fileURLToPath(import.meta.url)
-);
-
-const ROOT = path.resolve(
-  HERE,
-  '..'
 );
 
 const CONSOLE_ROOT = path.join(

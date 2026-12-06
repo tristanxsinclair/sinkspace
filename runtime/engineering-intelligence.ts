@@ -354,12 +354,13 @@ export class LocalEngineeringIntelligence
 
   readonly name: string;
 
-  constructor(
-    private readonly transport:
-      LocalModelTransport
-  ) {
-    this.name =
-      `local-engineering:${transport.name}`;
+    private readonly transport: LocalModelTransport;
+
+  constructor(transport: LocalModelTransport) {
+    this.transport = transport;
+this.name =
+      `local-engineering:${transport.name
+  }`;
   }
 
   async propose(

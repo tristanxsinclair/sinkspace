@@ -129,16 +129,15 @@ function citizenIsEligible(
 }
 
 export class LakeYangeAgentScheduler {
-  constructor(
-    private readonly runtime:
-      LakeYangeAgentRuntime,
-    private readonly options:
-      SchedulerOptions = DEFAULT_OPTIONS,
-    private readonly worldStore:
-      LakeYangeAgentWorldStore =
-        new LakeYangeAgentWorldStore()
-  ) {
-    SchedulerOptionsSchema.parse(
+    private readonly runtime: LakeYangeAgentRuntime;
+  private readonly options: SchedulerOptions;
+  private readonly worldStore: LakeYangeAgentWorldStore;
+
+  constructor(runtime: LakeYangeAgentRuntime, options: SchedulerOptions = DEFAULT_OPTIONS, worldStore: LakeYangeAgentWorldStore = new LakeYangeAgentWorldStore()) {
+    this.runtime = runtime;
+    this.options = options;
+    this.worldStore = worldStore;
+SchedulerOptionsSchema.parse(
       options
     );
   }

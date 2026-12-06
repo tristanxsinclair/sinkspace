@@ -122,10 +122,11 @@ export class ModelCommons {
       LocalModel
     >();
 
-  constructor(
-    private readonly runtime:
-      LocalInferenceRuntime
-  ) {}
+    private readonly runtime: LocalInferenceRuntime;
+
+  constructor(runtime: LocalInferenceRuntime) {
+    this.runtime = runtime;
+  }
 
   register(
     modelInput:

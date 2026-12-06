@@ -10,7 +10,7 @@
     "build": "tsc -p tsconfig.json && mkdir -p build/agents build/console && cp agents/registry.json build/agents/registry.json && cp console/app.js console/index.html console/styles.css build/console/",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint runtime test && node --check dist/app.js && node --check console/app.js",
-    "test": "tsx --test test/*.test.ts",
+    "test": "SINK_CONSOLE_PORT=4319 node --import ./runtime/ts-loader.mjs --test test/console.test.ts",
     "eval": "tsx runtime/evals.ts",
     "clones:run": "tsx runtime/cli.ts run",
     "clones:serve": "tsx runtime/cli.ts serve",
@@ -22,7 +22,8 @@
     "clones:civilise": "tsx runtime/civilisation-loop.ts",
     "clones:certify": "tsx runtime/certify-graduation.ts",
     "clones:authorize": "tsx runtime/authorize-plan.ts",
-    "clones:execute": "tsx runtime/execute-authorization.ts"
+    "clones:execute": "tsx runtime/execute-authorization.ts",
+    "start": "SINK_CONSOLE_PORT=4319 node --import ./runtime/ts-loader.mjs runtime/console-server.ts"
   },
   "dependencies": {
     "openai": "^7.15.0",

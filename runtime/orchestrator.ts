@@ -67,16 +67,23 @@ export class Orchestrator {
   private cancelled = new Set<string>();
   private busy = false;
   private aborters = new Map<string,AbortController>();
-  constructor(
-    private readonly store: RunStore,
-    private readonly services: RuntimeServices,
-    private readonly adapter: RuntimeAdapter = localAdapter,
-    private readonly registry: AgentDefinition[] = loadRegistry(),
-    private readonly intelligence: IntelligenceAdapter = intelligenceAdapter(),
-    private readonly capabilities: CapabilityRegistry = coreCapabilityRegistry(),
-    private readonly workflows: WorkflowRegistry = coreWorkflowRegistry()
-  ) {
-    this.registry = registry.map(a=>AgentDefinitionSchema.parse(a));
+    private readonly store: RunStore;
+  private readonly services: RuntimeServices;
+  private readonly adapter: RuntimeAdapter;
+  private readonly registry: AgentDefinition[];
+  private readonly intelligence: IntelligenceAdapter;
+  private readonly capabilities: CapabilityRegistry;
+  private readonly workflows: WorkflowRegistry;
+
+  constructor(store: RunStore, services: RuntimeServices, adapter: RuntimeAdapter = localAdapter, registry: AgentDefinition[] = loadRegistry(), intelligence: IntelligenceAdapter = intelligenceAdapter(), capabilities: CapabilityRegistry = coreCapabilityRegistry(), workflows: WorkflowRegistry = coreWorkflowRegistry()) {
+    this.store = store;
+    this.services = services;
+    this.adapter = adapter;
+    this.registry = registry;
+    this.intelligence = intelligence;
+    this.capabilities = capabilities;
+    this.workflows = workflows;
+this.registry = registry.map(a=>AgentDefinitionSchema.parse(a));
   }
   async create(input: unknown, budget: Budget = DEFAULT_BUDGET): Promise<Run> {
     const intake=MissionIntakeSchema.parse(input); const now=this.now();

@@ -2,7 +2,12 @@ import { createHash } from 'node:crypto';
 import type { AgentDefinition, Approval, Budget, Run, Task } from './contracts.js';
 
 export class ControlError extends Error {
-  constructor(public readonly code: string, message: string = code) { super(message); this.name = 'ControlError'; }
+    private readonly code: string;
+
+  constructor(code: string, message: string = code) {
+    this.code = code;
+super(message); this.name = 'ControlError';
+  }
 }
 export function canonical(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);

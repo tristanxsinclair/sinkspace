@@ -23,9 +23,11 @@ function safePlanId(id: string): string {
 }
 
 export class ConstitutionalPlanStore {
-  constructor(
-    private readonly root: string
-  ) {}
+    private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
 
   private pathFor(id: string): string {
     return join(

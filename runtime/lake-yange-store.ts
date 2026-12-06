@@ -16,10 +16,11 @@ const DEFAULT_PATH =
   '.sink/lake-yange/state.json';
 
 export class LakeYangeStore {
-  constructor(
-    private readonly path =
-      DEFAULT_PATH
-  ) {}
+    private readonly path;
+
+  constructor(path = DEFAULT_PATH) {
+    this.path = path ?? DEFAULT_PATH;
+  }
 
   async exists(): Promise<boolean> {
     try {

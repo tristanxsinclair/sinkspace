@@ -120,7 +120,11 @@ function validateMission(mission: StudyMission): void {
 export class StudyMissionStore {
   private state: StudyMissionState | null = null;
 
-  constructor(private readonly statePath: string) {}
+    private readonly statePath: string;
+
+  constructor(statePath: string) {
+    this.statePath = statePath;
+  }
 
   private emptyState(): StudyMissionState {
     return {

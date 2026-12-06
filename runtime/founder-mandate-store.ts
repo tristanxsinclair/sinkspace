@@ -33,10 +33,11 @@ function safeMandateId(
 }
 
 export class FounderMandateStore {
-  constructor(
-    private readonly directory =
-      DEFAULT_DIRECTORY
-  ) {}
+  private readonly directory: string;
+
+  constructor(directory = DEFAULT_DIRECTORY) {
+    this.directory = directory;
+  }
 
   private pathFor(
     mandateId: string

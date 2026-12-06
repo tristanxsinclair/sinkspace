@@ -86,10 +86,11 @@ const STUDENT_ATTEMPT_JSON_SCHEMA = {
 } as const;
 
 export class AcademyIntelligence {
-  constructor(
-    private readonly commons:
-      ModelCommons
-  ) {}
+    private readonly commons: ModelCommons;
+
+  constructor(commons: ModelCommons) {
+    this.commons = commons;
+  }
 
   async attemptAssignment(
     input: {

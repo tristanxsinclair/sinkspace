@@ -14,9 +14,11 @@ import {
 } from './constitutional-execution.js';
 
 export class ConstitutionalExecutionStore {
-  constructor(
-    private readonly root: string
-  ) {}
+    private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
 
   private claimsRoot(): string {
     return join(

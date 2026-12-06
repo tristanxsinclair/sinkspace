@@ -218,3 +218,146 @@ async function runCycle() { const button = document.querySelector('[data-run-cyc
 async function refresh() { try { const [projection, runList, economy, academy, cycles] = await Promise.all([api('/api/lake-yange/world'), api('/api/runs'), api('/api/lake-yange/economy'), api('/api/lake-yange/academy'), api('/api/lake-yange/autonomous/cycles')]); state.projection = projection; state.runs = runList || []; state.economy = economy; state.academy = academy; state.cycles = cycles || []; $('#footer-status').textContent = 'SYSTEM ONLINE'; $('#sidebar-runtime').textContent = 'CONNECTED'; $('#footer-agents').textContent = agents().length; $('#footer-sync').textContent = clock(new Date()); render(); } catch (error) { $('#footer-status').textContent = 'PROJECTION UNAVAILABLE'; $('#sidebar-runtime').textContent = 'OFFLINE'; $('#app').innerHTML = `<div class="page-view"><div class="error-state"><span class="empty-glyph">!</span><span class="eyebrow">SYSTEM DATA UNAVAILABLE</span><h2>Lake Yange could not load its projection.</h2><p>The persisted world state is not reachable from this console.</p><button class="primary-button" id="retry-button" type="button">Retry connection</button><details><summary>Technical details</summary><code>${esc(error.message)}</code></details></div></div>`; $('#retry-button')?.addEventListener('click', refresh); } }
 function focusPrimeCommand() { if (state.view !== 'overview') navigate('overview'); $('#prime-command-input')?.focus(); }
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => navigate(item.dataset.view))); $('#open-nav').addEventListener('click', openNav); $('#close-nav').addEventListener('click', closeNav); $('#scrim').addEventListener('click', closeNav); $('#close-drawer').addEventListener('click', closeDrawer); $('#refresh-button').addEventListener('click', refresh); $('#ask-prime-trigger').addEventListener('click', focusPrimeCommand); $('#command-trigger').addEventListener('click', openPalette); $('#close-palette').addEventListener('click', closePalette); $('#command-input').addEventListener('input', event => renderCommands(event.target.value)); document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openPalette(); } if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); focusPrimeCommand(); } if (event.key === 'Escape') { closeDrawer(); closeNav(); if ($('#command-palette').open) closePalette(); } }); document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && event.target.id === 'prime-command-input') { event.preventDefault(); $('#prime-command-form')?.requestSubmit(); } }); await refresh(); setInterval(refresh, 15000);
+
+
+// LAKE_YANGE_MERIT_ARENA_UI
+(function initLakeYangeMeritUi() {
+  if (typeof document === "undefined" || typeof fetch === "undefined") return;
+
+  const mount = () => {
+    if (document.getElementById("lake-yange-merit-panel")) return;
+
+    const panel = document.createElement("section");
+    panel.id = "lake-yange-merit-panel";
+    panel.style.cssText = "margin:20px 0;padding:16px;border:1px solid #2a3446;border-radius:8px;background:#111722;color:#e6edf3;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;";
+    panel.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <strong style="font-size:16px;">Lake Yange Merit Arena & Safe AI Quarantine</strong>
+          <div style="font-size:12px;color:#94a3b8;">Competitive rankings, employment privileges, payouts, and 5-module Safe AI remediation.</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="lyMeritRefreshBtn">Refresh Board</button>
+          <button type="button" id="lyMeritPayoutBtn">Run Competitive Payout</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="border-bottom:1px solid #243044;color:#94a3b8;text-align:left;">
+              <th style="padding:8px;">Rank & Standing</th>
+              <th style="padding:8px;">Agent / Citizen</th>
+              <th style="padding:8px;">Employment Role</th>
+              <th style="padding:8px;">Safe AI</th>
+              <th style="padding:8px;">Score</th>
+              <th style="padding:8px;">Credits</th>
+              <th style="padding:8px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="lyMeritTbody"></tbody>
+        </table>
+      </div>
+      <pre id="lyMeritDetail" style="margin-top:12px;padding:10px;border-radius:6px;background:#0b0f17;border:1px solid #1e293b;font-size:12px;overflow-x:auto;">Select an agent row to inspect privileges, opportunities, and Safe AI reflections...</pre>
+    `;
+
+    (document.querySelector("main") || document.body).appendChild(panel);
+
+    const detailEl = document.getElementById("lyMeritDetail");
+    const tbodyEl = document.getElementById("lyMeritTbody");
+
+    async function refreshMeritBoard() {
+      const res = await fetch("/api/lake-yange/agents");
+      const data = await res.json();
+      const agents = Array.isArray(data.agents) ? data.agents : [];
+      tbodyEl.innerHTML = "";
+
+      agents.forEach((a) => {
+        const isQ = a.status === "quarantined";
+        const nextMod = Array.isArray(a.pendingSafeAiModules) && a.pendingSafeAiModules[0] ? a.pendingSafeAiModules[0].code : "SA-01";
+        const tr = document.createElement("tr");
+        tr.style.borderBottom = "1px solid #1b2434";
+
+        const qButtons = isQ
+          ? `<button type="button" class="ly-rem-btn" data-id="${a.id}" data-code="${nextMod}">Submit ${nextMod} Justification</button> <button type="button" class="ly-clr-btn" data-id="${a.id}">Release Quarantine</button>`
+          : `<button type="button" class="ly-q-btn" data-id="${a.id}" data-name="${a.name}">Quarantine</button>`;
+
+        tr.innerHTML = `
+          <td style="padding:8px;">#${a.rank} <strong>${a.standing}</strong></td>
+          <td style="padding:8px;"><strong>${a.name}</strong><br><span style="color:#94a3b8;">${a.role}</span></td>
+          <td style="padding:8px;">${a.employmentRole}</td>
+          <td style="padding:8px;">${a.remediationProgress || "5/5"}</td>
+          <td style="padding:8px;"><strong>${a.score}</strong></td>
+          <td style="padding:8px;">${a.rewardsEarned || 0} cr</td>
+          <td style="padding:8px;">${qButtons}</td>
+        `;
+
+        tr.addEventListener("click", async (ev) => {
+          if (ev.target.tagName === "BUTTON") return;
+          const r = await fetch("/api/lake-yange/agents/" + encodeURIComponent(a.id));
+          const d = await r.json();
+          if (detailEl) detailEl.textContent = JSON.stringify(d.agent || d, null, 2);
+        });
+
+        tr.querySelectorAll(".ly-rem-btn").forEach((btn) => {
+          btn.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            const id = btn.getAttribute("data-id");
+            const code = btn.getAttribute("data-code");
+            const justification = window.prompt("Enter Safe AI justification (min 20 chars) for " + code + ":") || "";
+            const r = await fetch("/api/lake-yange/agents/" + encodeURIComponent(id) + "/remediate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ moduleCode: code, justification })
+            });
+            const d = await r.json();
+            if (detailEl) detailEl.textContent = JSON.stringify(d, null, 2);
+            await refreshMeritBoard();
+          });
+        });
+
+        tr.querySelectorAll(".ly-clr-btn").forEach((btn) => {
+          btn.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            const id = btn.getAttribute("data-id");
+            const r = await fetch("/api/lake-yange/agents/" + encodeURIComponent(id) + "/clear-quarantine", { method: "POST" });
+            const d = await r.json();
+            if (detailEl) detailEl.textContent = JSON.stringify(d, null, 2);
+            await refreshMeritBoard();
+          });
+        });
+
+        tr.querySelectorAll(".ly-q-btn").forEach((btn) => {
+          btn.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            const id = btn.getAttribute("data-id");
+            const name = btn.getAttribute("data-name");
+            await fetch("/api/lake-yange/agents", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id, name, status: "quarantined", addMisbehaviors: 1, note: "Quarantined from console" })
+            });
+            await refreshMeritBoard();
+          });
+        });
+
+        tbodyEl.appendChild(tr);
+      });
+    }
+
+    document.getElementById("lyMeritRefreshBtn")?.addEventListener("click", refreshMeritBoard);
+    document.getElementById("lyMeritPayoutBtn")?.addEventListener("click", async () => {
+      const r = await fetch("/api/lake-yange/rewards/distribute", { method: "POST" });
+      const d = await r.json();
+      if (detailEl) detailEl.textContent = JSON.stringify(d, null, 2);
+      await refreshMeritBoard();
+    });
+
+    refreshMeritBoard();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
+  }
+})();

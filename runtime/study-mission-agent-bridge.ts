@@ -182,9 +182,11 @@ function validateMissionForAssignment(
 // ============================================================
 
 export class StudyMissionAgentBridge {
-  public constructor(
-    private readonly store: StudyMissionStore,
-  ) {}
+  private readonly store: StudyMissionStore;
+
+  constructor(store: StudyMissionStore) {
+    this.store = store;
+  }
 
   /**
    * Convert one persisted StudyMission into one bounded

@@ -26,9 +26,11 @@ function safeAuthorizationId(
 }
 
 export class FounderAuthorizationStore {
-  constructor(
-    private readonly root: string
-  ) {}
+    private readonly root: string;
+
+  constructor(root: string) {
+    this.root = root;
+  }
 
   private pathFor(
     id: string

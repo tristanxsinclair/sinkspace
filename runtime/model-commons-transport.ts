@@ -12,10 +12,11 @@ export class ModelCommonsTransport
   readonly name =
     'lake-yange-model-commons';
 
-  constructor(
-    private readonly commons:
-      ModelCommons
-  ) {}
+    private readonly commons: ModelCommons;
+
+  constructor(commons: ModelCommons) {
+    this.commons = commons;
+  }
 
   async inferStructured(
     input: {

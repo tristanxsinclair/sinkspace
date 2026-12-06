@@ -109,9 +109,11 @@ export async function saveGraduationState(
  * Academy Graduation Store - manages persisted graduation state
  */
 export class AcademyGraduationStore {
-  constructor(
-    private readonly repositoryRoot: string = process.cwd()
-  ) {}
+    private readonly repositoryRoot: string;
+
+  constructor(repositoryRoot: string = process.cwd()) {
+    this.repositoryRoot = repositoryRoot;
+  }
 
   async load(): Promise<AcademyGraduationState> {
     return loadGraduationState(this.repositoryRoot);
