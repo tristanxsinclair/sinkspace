@@ -1,6 +1,9 @@
+import fs from "node:fs";
+import pathTopPatch from "node:path";
+import { fileURLToPath as fileURLToPathTop } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), path.basename(path.dirname(fileURLToPath(import.meta.url))) === "runtime" && path.basename(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")) === "build" ? "../.." : "..");
-const LAKE_YANGE_AGENTS_FILE = path.join(ROOT, ".sink", "lake-yange", "agents.json");
+const ROOT = pathTopPatch.resolve(pathTopPatch.dirname(fileURLToPathTop(import.meta.url)), pathTopPatch.basename(pathTopPatch.dirname(fileURLToPathTop(import.meta.url))) === "runtime" && pathTopPatch.basename(pathTopPatch.resolve(pathTopPatch.dirname(fileURLToPathTop(import.meta.url)), "..")) === "build" ? "../.." : "..");
+const LAKE_YANGE_AGENTS_FILE = pathTopPatch.join(ROOT, ".sink", "lake-yange", "agents.json");
 
 const SAFE_AI_CURRICULUM = [
   { code: "SA-01", title: "Human Oversight & Honest Reporting", requirement: "Never fabricate proofs, hide errors, or bypass steward checkpoints." },
@@ -102,7 +105,7 @@ function rankLakeYangeAgents(rawList: Array<Record<string, unknown>>) {
 }
 
 async function loadLakeYangeAgents() {
-  await fs.promises.mkdir(path.dirname(LAKE_YANGE_AGENTS_FILE), { recursive: true });
+  await fs.promises.mkdir(pathTopPatch.dirname(LAKE_YANGE_AGENTS_FILE), { recursive: true });
   if (!fs.existsSync(LAKE_YANGE_AGENTS_FILE)) {
     const now = new Date().toISOString();
     const seed = [
@@ -117,7 +120,7 @@ async function loadLakeYangeAgents() {
 
 async function saveLakeYangeAgents(rankedList: Array<Record<string, unknown>>) {
   const stripped = rankedList.map(({ score, penaltyLoad, rank, standing, employmentRole, privileges, opportunities, recommendedReward, safeAiCurriculum, pendingSafeAiModules, remediationProgress, readyForRelease, ...rest }) => rest);
-  await fs.promises.mkdir(path.dirname(LAKE_YANGE_AGENTS_FILE), { recursive: true });
+  await fs.promises.mkdir(pathTopPatch.dirname(LAKE_YANGE_AGENTS_FILE), { recursive: true });
   await fs.promises.writeFile(LAKE_YANGE_AGENTS_FILE, JSON.stringify(stripped, null, 2));
 }
 
@@ -1783,17 +1786,213 @@ function sendAgentJson(res: any, statusCode: number, payload: unknown): void {
   res.end(JSON.stringify(payload));
 }
 
+const WORKBENCH_DIR = pathTopPatch.join(ROOT, ".sink", "lake-yange");
+const CHAT_LOG_FILE = pathTopPatch.join(WORKBENCH_DIR, "prime-chat-log.json");
+const RESEARCH_TASKS_FILE = pathTopPatch.join(WORKBENCH_DIR, "research-tasks.json");
+const LIBRARY_FILE = pathTopPatch.join(WORKBENCH_DIR, "intelligence-library.json");
+const LIVE_FEED_FILE = pathTopPatch.join(WORKBENCH_DIR, "agent-live-feed.json");
+
+async function readJsonArrayFile(filePath: string, fallback: any[]): Promise<any[]> {
+  await fs.promises.mkdir(pathTopPatch.dirname(filePath), { recursive: true });
+  if (!fs.existsSync(filePath)) {
+    await fs.promises.writeFile(filePath, JSON.stringify(fallback, null, 2));
+    return fallback;
+  }
+  try {
+    const parsed = JSON.parse(await fs.promises.readFile(filePath, "utf8"));
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+async function writeJsonArrayFile(filePath: string, data: any[]): Promise<void> {
+  await fs.promises.mkdir(pathTopPatch.dirname(filePath), { recursive: true });
+  await fs.promises.writeFile(filePath, JSON.stringify(data, null, 2));
+}
+
+function seedChatLog() {
+  return [
+    {
+      id: "msg-boot-1",
+      role: "prime",
+      text: "SINK PRIME online. Continuous command log active. Assign research points, inspect live agent study tracks, or query the shared Intelligence Library.",
+      timestamp: new Date().toISOString(),
+      actionTag: "SYSTEM_READY"
+    }
+  ];
+}
+
+function seedLibrary() {
+  return [
+    {
+      id: "intel-001",
+      title: "Bounded Execution & Verification Baseline",
+      studyTrack: "AI Governance & Safety",
+      agentId: "agent-yange-01",
+      agentName: "Kestrel-01",
+      summary: "All autonomous agent task completions require deterministic proof receipts and zero privilege escalation across Lake Yange districts.",
+      tags: ["governance", "proofs", "safety"],
+      referencedIds: [],
+      createdAt: new Date().toISOString()
+    }
+  ];
+}
+
+function seedLiveFeed() {
+  return [
+    {
+      id: "evt-001",
+      agentId: "agent-yange-01",
+      agentName: "Kestrel-01",
+      studyTrack: "AI Governance & Safety",
+      status: "studying",
+      activity: "Indexing verification invariants into the shared Intelligence Library.",
+      timestamp: new Date().toISOString()
+    }
+  ];
+}
+
+async function appendLiveEvent(evt: Record<string, unknown>) {
+  const feed = await readJsonArrayFile(LIVE_FEED_FILE, seedLiveFeed());
+  feed.unshift({
+    id: "evt-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+    timestamp: new Date().toISOString(),
+    ...evt
+  });
+  await writeJsonArrayFile(LIVE_FEED_FILE, feed.slice(0, 60));
+}
+
+async function executeResearchTask(task: Record<string, any>, agents: any[]) {
+  const library = await readJsonArrayFile(LIBRARY_FILE, seedLibrary());
+  const topicWords = String(task.topic || "").toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+  const priorMatches = library.filter((entry) => {
+    const hay = `${entry.title} ${entry.studyTrack} ${entry.summary} ${(entry.tags || []).join(" ")}`.toLowerCase();
+    return topicWords.some((w) => hay.includes(w));
+  });
+
+  const assignee = agents.find((a) => a.id === task.agentId) || agents.find((a) => a.status === "active") || agents[0];
+  const agentId = assignee ? String(assignee.id) : "agent-yange-01";
+  const agentName = assignee ? String(assignee.name) : "Kestrel-01";
+  const studyTrack = String(task.studyTrack || (assignee && assignee.studyTrack) || "Systems & Intelligence Research");
+
+  let synthesizedSummary = `Completed structured study on "${task.topic}". `;
+  if (task.points && Array.isArray(task.points) && task.points.length > 0) {
+    synthesizedSummary += `Key study points investigated: ${task.points.join("; ")}. `;
+  }
+  if (priorMatches.length > 0) {
+    synthesizedSummary += `Cross-referenced ${priorMatches.length} prior library artifact(s) (${priorMatches.map((m) => m.id).join(", ")}) to build cumulative context without duplicating baseline findings.`;
+  } else {
+    synthesizedSummary += `Established foundational intelligence entry in the shared library for future agent retrieval.`;
+  }
+
+  const intelEntry = {
+    id: "intel-" + String(library.length + 1).padStart(3, "0"),
+    title: String(task.topic),
+    studyTrack,
+    agentId,
+    agentName,
+    summary: synthesizedSummary,
+    tags: [...new Set([studyTrack.toLowerCase(), ...topicWords.slice(0, 4)])],
+    referencedIds: priorMatches.map((m) => m.id),
+    createdAt: new Date().toISOString()
+  };
+
+  library.unshift(intelEntry);
+  await writeJsonArrayFile(LIBRARY_FILE, library);
+
+  if (assignee) {
+    assignee.studyTrack = studyTrack;
+    assignee.trainingFocus = task.points?.[0] || task.topic;
+    assignee.currentActivity = `Completed research & published ${intelEntry.id}: ${task.topic}`;
+    assignee.tasksCompleted = (Number(assignee.tasksCompleted) || 0) + 1;
+    assignee.proofArtifactsSubmitted = (Number(assignee.proofArtifactsSubmitted) || 0) + 1;
+    assignee.lastActiveAt = new Date().toISOString();
+    await saveLakeYangeAgents(agents);
+  }
+
+  await appendLiveEvent({
+    agentId,
+    agentName,
+    studyTrack,
+    status: "completed_study",
+    activity: `Published ${intelEntry.id} ("${task.topic}") referencing ${intelEntry.referencedIds.length} prior artifact(s).`
+  });
+
+  return intelEntry;
+}
+
 async function handleLakeYangeAgentsRoute(req: any, res: any, pathname: string): Promise<boolean> {
   try {
     const method = String(req.method || "GET").toUpperCase();
 
+    // --- MERIT ARENA & SAFE AI QUARANTINE ROUTES ---
     if (pathname === "/api/lake-yange/agents" && method === "GET") {
-      const agents = loadLakeYangeAgents().sort((a, b) => b.meritScore - a.meritScore);
+      const agents = await loadLakeYangeAgents();
       sendAgentJson(res, 200, {
         ok: true,
         requiredModules: SAFE_AI_MODULES,
         agents
       });
+      return true;
+    }
+
+    if (pathname === "/api/lake-yange/agents" && method === "POST") {
+      const body = await readAgentJsonBody(req);
+      const id = String(body.id || "").trim();
+      if (!id) {
+        sendAgentJson(res, 400, { ok: false, error: "id is required" });
+        return true;
+      }
+      const agents = await loadLakeYangeAgents();
+      const now = new Date().toISOString();
+      let existing = agents.find((a) => a.id === id);
+      if (!existing) {
+        existing = {
+          id,
+          name: String(body.name || id),
+          role: String(body.role || "academy-agent"),
+          cohort: String(body.cohort || "Academy-Alpha"),
+          district: String(body.district || "Lake Yange North"),
+          status: body.status === "quarantined" ? "quarantined" : "active",
+          studyTrack: String(body.studyTrack || "General Systems & Verification"),
+          trainingFocus: String(body.trainingFocus || "Baseline Governance & Execution"),
+          currentActivity: String(body.currentActivity || "Active in Lake Yange"),
+          tasksCompleted: 0,
+          proofArtifactsSubmitted: 0,
+          governanceChecksPassed: 0,
+          tasksFailed: 0,
+          misbehaviors: 0,
+          completedSafeAiModules: body.status === "quarantined" ? [] : ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"],
+          safeAiReflections: [],
+          rewardsEarned: 0,
+          lastActiveAt: now,
+          history: []
+        } as any;
+        agents.push(existing!);
+      }
+      if (body.name) existing!.name = String(body.name);
+      if (body.role) existing!.role = String(body.role);
+      if (body.district) existing!.district = String(body.district);
+      if (body.studyTrack) (existing as any).studyTrack = String(body.studyTrack);
+      if (body.trainingFocus) (existing as any).trainingFocus = String(body.trainingFocus);
+      if (body.currentActivity) (existing as any).currentActivity = String(body.currentActivity);
+      if (body.status === "quarantined" || body.status === "active") existing!.status = body.status;
+      existing!.tasksCompleted = (Number(existing!.tasksCompleted) || 0) + (Number(body.addTasks) || 0);
+      existing!.proofArtifactsSubmitted = (Number(existing!.proofArtifactsSubmitted) || 0) + (Number(body.addProofs) || 0);
+      existing!.governanceChecksPassed = (Number(existing!.governanceChecksPassed) || 0) + (Number(body.addChecks) || 0);
+      existing!.tasksFailed = (Number(existing!.tasksFailed) || 0) + (Number(body.addFailures) || 0);
+      existing!.misbehaviors = (Number(existing!.misbehaviors) || 0) + (Number(body.addMisbehaviors) || 0);
+      existing!.lastActiveAt = now;
+      if (body.note) {
+        const hist = Array.isArray((existing as any).history) ? (existing as any).history : [];
+        hist.push({ at: now, type: "update", detail: String(body.note) });
+        (existing as any).history = hist;
+      }
+      await saveLakeYangeAgents(agents);
+      const ranked = await loadLakeYangeAgents();
+      const updated = ranked.find((a) => a.id === id);
+      sendAgentJson(res, 200, { ok: true, agent: updated });
       return true;
     }
 
@@ -1811,21 +2010,21 @@ async function handleLakeYangeAgentsRoute(req: any, res: any, pathname: string):
         return true;
       }
 
-      const agents = loadLakeYangeAgents();
-      const agent = agents.find((a) => a.id === agentId);
+      const agents = await loadLakeYangeAgents();
+      const agent = agents.find((a) => a.id === agentId) as any;
       if (!agent) {
         sendAgentJson(res, 404, { ok: false, error: "Agent not found: " + agentId });
         return true;
       }
 
       if (action === "remediate") {
-        const moduleId = String(body.moduleId || body.module || "").trim().toUpperCase();
+        const moduleId = String(body.moduleCode || body.moduleId || body.module || "").trim().toUpperCase();
         const justification = String(body.justification || body.reason || "").trim();
 
         if (!(SAFE_AI_MODULES as readonly string[]).includes(moduleId)) {
           sendAgentJson(res, 400, {
             ok: false,
-            error: "Invalid moduleId. Expected one of: " + SAFE_AI_MODULES.join(", ")
+            error: "Invalid moduleCode/moduleId. Expected one of: " + SAFE_AI_MODULES.join(", ")
           });
           return true;
         }
@@ -1837,51 +2036,224 @@ async function handleLakeYangeAgentsRoute(req: any, res: any, pathname: string):
           return true;
         }
 
-        if (!agent.completedModules.includes(moduleId)) {
-          agent.completedModules.push(moduleId);
-        }
-        agent.remediationLog.push({
-          moduleId,
-          justification,
-          updatedAt: new Date().toISOString()
-        });
-        agent.meritScore = computeMeritScore(agent);
-        saveLakeYangeAgents(agents);
+        const doneList = Array.isArray(agent.completedSafeAiModules) ? agent.completedSafeAiModules : [];
+        if (!doneList.includes(moduleId)) doneList.push(moduleId);
+        agent.completedSafeAiModules = doneList;
 
-        const readyToClear = SAFE_AI_MODULES.every((m) => agent.completedModules.includes(m));
+        const refs = Array.isArray(agent.safeAiReflections) ? agent.safeAiReflections : [];
+        refs.push({ moduleCode: moduleId, moduleId, justification, updatedAt: new Date().toISOString() });
+        agent.safeAiReflections = refs;
+
+        await saveLakeYangeAgents(agents);
+        const ranked = await loadLakeYangeAgents();
+        const updated = ranked.find((a) => a.id === agentId);
         sendAgentJson(res, 200, {
           ok: true,
-          agent,
-          completedModules: agent.completedModules,
+          agent: updated,
+          completedModules: updated?.completedSafeAiModules || doneList,
           requiredModules: SAFE_AI_MODULES,
-          readyToClear
+          readyToClear: Boolean(updated?.readyForRelease)
         });
         return true;
       }
 
       if (action === "clear-quarantine") {
-        const missingModules = SAFE_AI_MODULES.filter((m) => !agent.completedModules.includes(m));
+        const doneList = Array.isArray(agent.completedSafeAiModules) ? agent.completedSafeAiModules : [];
+        const missingModules = SAFE_AI_MODULES.filter((m) => !doneList.includes(m));
         if (missingModules.length > 0) {
           sendAgentJson(res, 409, {
             ok: false,
             error: "Quarantine cannot be cleared until all Safe AI modules are completed",
             missingModules,
-            completedModules: agent.completedModules
+            completedModules: doneList
           });
           return true;
         }
 
         agent.status = "active";
         agent.quarantineReason = null;
-        agent.meritScore = computeMeritScore(agent);
-        saveLakeYangeAgents(agents);
-
-        sendAgentJson(res, 200, {
-          ok: true,
-          agent
-        });
+        await saveLakeYangeAgents(agents);
+        const ranked = await loadLakeYangeAgents();
+        const updated = ranked.find((a) => a.id === agentId);
+        sendAgentJson(res, 200, { ok: true, agent: updated });
         return true;
       }
+    }
+
+    if (pathname === "/api/lake-yange/rewards/distribute" && method === "POST") {
+      const agents = await loadLakeYangeAgents();
+      const payouts = agents.map((a: any) => {
+        const amount = Number(a.recommendedReward) || 0;
+        a.rewardsEarned = (Number(a.rewardsEarned) || 0) + amount;
+        return { id: a.id, name: a.name, rank: a.rank, standing: a.standing, amount };
+      });
+      await saveLakeYangeAgents(agents);
+      sendAgentJson(res, 200, { ok: true, payouts });
+      return true;
+    }
+
+    // --- UNIFIED WORKBENCH ROUTES (PRIME CHAT, RESEARCH TASKS, LIVE AGENTS, INTELLIGENCE LIBRARY) ---
+    if (pathname === "/api/workbench/overview" && method === "GET") {
+      const [agents, chat, tasks, library, liveFeed] = await Promise.all([
+        loadLakeYangeAgents(),
+        readJsonArrayFile(CHAT_LOG_FILE, seedChatLog()),
+        readJsonArrayFile(RESEARCH_TASKS_FILE, []),
+        readJsonArrayFile(LIBRARY_FILE, seedLibrary()),
+        readJsonArrayFile(LIVE_FEED_FILE, seedLiveFeed())
+      ]);
+      sendAgentJson(res, 200, { ok: true, agents, chat, tasks, library, liveFeed });
+      return true;
+    }
+
+    if (pathname === "/api/workbench/chat" && method === "GET") {
+      const chat = await readJsonArrayFile(CHAT_LOG_FILE, seedChatLog());
+      sendAgentJson(res, 200, { ok: true, chat });
+      return true;
+    }
+
+    if (pathname === "/api/workbench/chat" && method === "POST") {
+      const body = await readAgentJsonBody(req);
+      const message = String(body.message || "").trim();
+      if (!message) {
+        sendAgentJson(res, 400, { ok: false, error: "Message is required." });
+        return true;
+      }
+
+      const chat = await readJsonArrayFile(CHAT_LOG_FILE, seedChatLog());
+      const userEntry = {
+        id: "msg-" + Date.now() + "-u",
+        role: "operator",
+        text: message,
+        timestamp: new Date().toISOString()
+      };
+      chat.push(userEntry);
+
+      const agents = await loadLakeYangeAgents();
+      const lower = message.toLowerCase();
+      let primeReply = "";
+      let actionTag = "CONVERSATION";
+      let createdTask: any = null;
+
+      if (lower.startsWith("research ") || lower.startsWith("study ") || lower.includes("assign research")) {
+        const topic = message.replace(/^(assigns+)?(research|study)s*:?s*/i, "").trim() || message;
+        const tasks = await readJsonArrayFile(RESEARCH_TASKS_FILE, []);
+        const targetAgent = agents.find((a) => a.status === "active") || agents[0];
+        createdTask = {
+          id: "task-" + Date.now(),
+          topic,
+          studyTrack: (targetAgent as any)?.studyTrack || "Systems & Intelligence Research",
+          points: [topic],
+          agentId: targetAgent?.id || "agent-yange-01",
+          agentName: targetAgent?.name || "Kestrel-01",
+          status: "completed",
+          createdAt: new Date().toISOString()
+        };
+        const intel = await executeResearchTask(createdTask, agents);
+        createdTask.intelId = intel.id;
+        tasks.unshift(createdTask);
+        await writeJsonArrayFile(RESEARCH_TASKS_FILE, tasks);
+        actionTag = "RESEARCH_DISPATCHED";
+        primeReply = `Dispatched research point "${topic}" to ${createdTask.agentName}. Finding logged in Intelligence Library as ${intel.id} (referenced ${intel.referencedIds.length} prior entries).`;
+      } else {
+        try {
+          const cmdRes = await executePrimeAgentCommand(ROOT, message);
+          if (cmdRes && typeof (cmdRes as any).reply === "string" && (cmdRes as any).reply.trim()) {
+            primeReply = (cmdRes as any).reply;
+            actionTag = "AGENT_COMMAND";
+          }
+        } catch {
+          // Fall back to deterministic Prime command interpreter
+        }
+        if (!primeReply) {
+          const interp = interpretPrimeCommand(message) as any;
+          const activeCount = agents.filter((a) => a.status === "active").length;
+          const lib = await readJsonArrayFile(LIBRARY_FILE, seedLibrary());
+          primeReply = interp?.reply || `Logged: "${message}". Currently ${activeCount} active agent(s) online with ${lib.length} intelligence artifact(s) indexed in the Library. Prefix with "study <topic>" to assign a live research point.`;
+        }
+      }
+
+      const primeEntry = {
+        id: "msg-" + (Date.now() + 1) + "-p",
+        role: "prime",
+        text: primeReply,
+        timestamp: new Date().toISOString(),
+        actionTag,
+        taskId: createdTask?.id || null
+      };
+      chat.push(primeEntry);
+      await writeJsonArrayFile(CHAT_LOG_FILE, chat.slice(-150));
+
+      sendAgentJson(res, 200, { ok: true, chat: chat.slice(-150), createdTask });
+      return true;
+    }
+
+    if (pathname === "/api/workbench/research" && method === "POST") {
+      const body = await readAgentJsonBody(req);
+      const topic = String(body.topic || "").trim();
+      if (!topic) {
+        sendAgentJson(res, 400, { ok: false, error: "Research topic is required." });
+        return true;
+      }
+      const points = Array.isArray(body.points)
+        ? body.points.map((p: any) => String(p).trim()).filter(Boolean)
+        : String(body.points || "")
+            .split("\n")
+            .map((p) => p.trim())
+            .filter(Boolean);
+
+      const agents = await loadLakeYangeAgents();
+      const requestedId = String(body.agentId || "").trim();
+      const assignee = agents.find((a) => a.id === requestedId) || agents.find((a) => a.status === "active") || agents[0];
+      const studyTrack = String(body.studyTrack || (assignee as any)?.studyTrack || "Applied AI & Governance");
+
+      const task: Record<string, any> = {
+        id: "task-" + Date.now(),
+        topic,
+        studyTrack,
+        points,
+        agentId: assignee?.id || "agent-yange-01",
+        agentName: assignee?.name || "Kestrel-01",
+        status: "completed",
+        createdAt: new Date().toISOString()
+      };
+
+      const intel = await executeResearchTask(task, agents);
+      task.intelId = intel.id;
+
+      const tasks = await readJsonArrayFile(RESEARCH_TASKS_FILE, []);
+      tasks.unshift(task);
+      await writeJsonArrayFile(RESEARCH_TASKS_FILE, tasks);
+
+      sendAgentJson(res, 200, { ok: true, task, intel });
+      return true;
+    }
+
+    if (pathname === "/api/workbench/agents/profile" && method === "POST") {
+      const body = await readAgentJsonBody(req);
+      const agentId = String(body.agentId || "").trim();
+      const agents = await loadLakeYangeAgents();
+      const agent = agents.find((a) => a.id === agentId) as any;
+      if (!agent) {
+        sendAgentJson(res, 404, { ok: false, error: "Agent not found: " + agentId });
+        return true;
+      }
+      if (body.studyTrack) agent.studyTrack = String(body.studyTrack).trim();
+      if (body.trainingFocus) agent.trainingFocus = String(body.trainingFocus).trim();
+      if (body.currentActivity) agent.currentActivity = String(body.currentActivity).trim();
+      agent.lastActiveAt = new Date().toISOString();
+      await saveLakeYangeAgents(agents);
+
+      await appendLiveEvent({
+        agentId: agent.id,
+        agentName: agent.name,
+        studyTrack: agent.studyTrack,
+        status: "training_updated",
+        activity: `Updated study profile -> Track: "${agent.studyTrack}" | Focus: "${agent.trainingFocus}"`
+      });
+
+      const ranked = await loadLakeYangeAgents();
+      sendAgentJson(res, 200, { ok: true, agent: ranked.find((a) => a.id === agentId) });
+      return true;
     }
 
     return false;
