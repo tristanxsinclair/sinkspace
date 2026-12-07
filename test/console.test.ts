@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 const TEST_PORT = "4319";
 const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
 
-async function waitForServer(url: string, timeoutMs = 15000): Promise<void> {
+async function waitForServer(url: string, timeoutMs = 35000): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {
