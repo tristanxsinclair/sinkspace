@@ -1907,7 +1907,19 @@ async function executeResearchTask(task: Record<string, any>, agents: any[]) {
     assignee.currentActivity = `Completed research & published ${intelEntry.id}: ${task.topic}`;
     assignee.tasksCompleted = (Number(assignee.tasksCompleted) || 0) + 1;
     assignee.proofArtifactsSubmitted = (Number(assignee.proofArtifactsSubmitted) || 0) + 1;
-    assignee.lastActiveAt = new Date().toISOString();
+    assignee.rewardsEarned = (Number(assignee.rewardsEarned) || 0) + 25;
+    assignee.lastActiveAt = intelEntry.createdAt;
+    if (!Array.isArray(assignee.history)) assignee.history = [];
+    const cryptoMod = await import("node:crypto");
+    const runsDir = pathTopPatch.join(ROOT, ".sink", "runs");
+    await fs.promises.mkdir(runsDir, { recursive: true });
+    const proofRel = `.sink/runs/proof-${task.id}-${intelEntry.id}.json`;
+    const proofJson = JSON.stringify({ taskId: task.id, intelId: intelEntry.id, agentId, topic: task.topic, points: task.points || [], verifiedAt: intelEntry.createdAt }, null, 2);
+    const sha = cryptoMod.createHash("sha256").update(proofJson).digest("hex");
+    await fs.promises.writeFile(pathTopPatch.join(ROOT, proofRel), proofJson);
+    (intelEntry as any).proofArtifactPath = proofRel;
+    (intelEntry as any).proofSha256 = sha;
+    assignee.history.unshift({ at: intelEntry.createdAt, type: "research_proof", detail: `${intelEntry.id} (${proofRel} | ${sha.slice(0, 12)})` });
     await saveLakeYangeAgents(agents);
   }
 
