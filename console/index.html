@@ -1,33 +1,289 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#07131c" />
-  <title>Sinkspace | System Console</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lake Yange Full Console — Merit Arena &amp; Safe AI Quarantine</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: #25324a;
+      --text: #e5edf8;
+      --muted: #8fa2bd;
+      --sky: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.45;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 16px;
+    }
+    .topbar h1 { margin: 0; font-size: 1.2rem; }
+    .sub { color: var(--muted); font-size: 0.82rem; font-family: var(--mono); }
+    .row-flex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-family: var(--mono);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .pill-ok { border-color: rgba(34,197,94,0.45); color: #86efac; }
+    .pill-err { border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 820px) {
+      .summary-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .stat-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; }
+    .stat-val { font-size: 1.25rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1050px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 10px 0; font-size: 1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-family: var(--mono);
+      font-weight: 700;
+    }
+    .badge-active { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.4); }
+    .badge-quarantined { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+    .chip {
+      display: inline-block;
+      padding: 1px 6px;
+      margin: 1px 2px 1px 0;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      border: 1px solid var(--border);
+    }
+    .chip-done { background: rgba(34,197,94,0.15); color: #86efac; border-color: rgba(34,197,94,0.35); }
+    .chip-miss { background: rgba(245,158,11,0.12); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
+    .agent-box {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .agent-box.is-quarantined {
+      border-color: rgba(239,68,68,0.55);
+      box-shadow: inset 0 0 0 1px rgba(239,68,68,0.2);
+    }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    select, input, textarea, button {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 0.84rem;
+    }
+    textarea { min-height: 68px; font-family: var(--mono); font-size: 0.8rem; }
+    .field { margin-bottom: 10px; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.5); color: #bae6fd; }
+    button.success { background: rgba(34,197,94,0.18); border-color: rgba(34,197,94,0.5); color: #bbf7d0; }
+    button.warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: #fde68a; }
+    button.sm { width: auto; padding: 5px 9px; font-size: 0.78rem; }
+    .inline-controls {
+      display: grid;
+      grid-template-columns: 115px 1fr auto auto;
+      gap: 6px;
+      margin-top: 8px;
+      align-items: center;
+    }
+    @media (max-width: 720px) {
+      .inline-controls { grid-template-columns: 1fr; }
+    }
+    .status-out {
+      margin-top: 10px;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    pre.raw {
+      margin: 0;
+      max-height: 380px;
+      overflow: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: #cbd5e1;
+    }
+    .log-row {
+      padding: 5px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .mono { font-family: var(--mono); }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
-      <div class="brand-mark"><span class="brand-orbit" aria-hidden="true">◉</span><span><strong>SINKSPACE</strong><small>SYSTEM CONSOLE</small></span></div>
-      <button class="mobile-close icon-button" id="close-nav" type="button" aria-label="Close navigation">×</button>
-      <nav class="nav-groups">
-        <div class="nav-group"><span class="nav-label">SYSTEM</span><button class="nav-item active" data-view="overview" type="button"><span>⌂</span>Overview</button><button class="nav-item" data-view="agents" type="button"><span>◈</span>Agents</button><button class="nav-item" data-view="missions" type="button"><span>✦</span>Missions</button><button class="nav-item" data-view="world" type="button"><span>◎</span>World</button></div>
-        <div class="nav-group"><span class="nav-label">CIVILIZATION</span><button class="nav-item" data-view="economy" type="button"><span>◌</span>Economy</button><button class="nav-item" data-view="institutions" type="button"><span>▦</span>Institutions</button><button class="nav-item" data-view="academy" type="button"><span>△</span>Academy</button><button class="nav-item" data-view="entertainment" type="button"><span>♫</span>Entertainment</button></div>
-        <div class="nav-group"><span class="nav-label">TRUST LAYER</span><button class="nav-item" data-view="governance" type="button"><span>⊙</span>Governance</button><button class="nav-item" data-view="operations" type="button"><span>⌁</span>Operations</button><button class="nav-item" data-view="evidence" type="button"><span>✓</span>Evidence</button></div>
-      </nav>
-      <div class="sidebar-foot"><span class="status-dot live"></span><span>LOCAL RUNTIME</span><strong id="sidebar-runtime">CONNECTING</strong></div>
-    </aside>
-    <div class="scrim" id="scrim"></div>
-    <div class="main-frame">
-      <header class="topbar"><button class="mobile-menu icon-button" id="open-nav" type="button" aria-label="Open navigation">☰</button><div class="breadcrumb"><span id="view-kicker">SYSTEM</span><b>/</b><strong id="view-title">Overview</strong></div><div class="topbar-actions"><button class="command-trigger" id="ask-prime-trigger" type="button" aria-label="Ask Prime (Command+J)" title="Ask Prime (⌘J)"><span aria-hidden="true">↗</span><span>Ask Prime</span><kbd>⌘ J</kbd></button><button class="command-trigger command-search-trigger" id="command-trigger" type="button" aria-label="Search system" title="Search system (⌘K)"><span aria-hidden="true">⌕</span><span>Search system</span><kbd>⌘ K</kbd></button><button class="icon-button" id="refresh-button" type="button" aria-label="Refresh world state" title="Refresh world state">↻</button><div class="prime-chip"><span class="status-dot live"></span><span><small>PRIME</small><strong>STEWARD ACTIVE</strong></span></div></div></header>
-      <main id="app" tabindex="-1"><div class="loading-state"><span class="loader"></span><span>Loading Lake Yange projection...</span></div></main>
-      <footer class="statusbar"><span><span class="status-dot live"></span><strong id="footer-status">SYSTEM ONLINE</strong></span><span>AGENTS <b id="footer-agents">—</b></span><span>LAST SYNC <b id="footer-sync">—</b></span><span class="footer-right">LOCAL RUNTIME · GOVERNED EXECUTION</span></footer>
+  <div class="topbar">
+    <div>
+      <h1>Lake Yange Operator Console</h1>
+      <div class="sub">http://127.0.0.1:4319 &bull; Merit Arena Power Ranking &amp; Safe AI Quarantine &bull; Unedited State</div>
+    </div>
+    <div class="row-flex">
+      <span id="conn-pill" class="pill">Checking backend...</span>
+      <button id="refresh-btn" class="sm warn" type="button">Reload State</button>
     </div>
   </div>
-  <dialog class="command-palette" id="command-palette" aria-label="Search system"><div class="palette-head"><span class="eyebrow">SYSTEM SEARCH</span><button class="icon-button" id="close-palette" type="button" aria-label="Close system search">×</button></div><input id="command-input" type="search" placeholder="Search views, agents, missions..." autocomplete="off" /><div id="command-results" class="command-results"></div><div class="palette-foot"><span>Navigate system records</span><kbd>ESC</kbd></div></dialog>
-  <aside class="drawer" id="drawer" aria-label="Details" aria-hidden="true"><button class="drawer-close icon-button" id="close-drawer" type="button" aria-label="Close details">×</button><div id="drawer-content"></div></aside>
-  <script type="module" src="/app.js"></script>
+
+  <div class="summary-strip">
+    <div class="stat">
+      <div class="stat-label">Total Agents</div>
+      <div id="stat-total" class="stat-val">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Quarantined</div>
+      <div id="stat-quarantined" class="stat-val" style="color:#fca5a5;">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Active</div>
+      <div id="stat-active" class="stat-val" style="color:#86efac;">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Top Merit Score</div>
+      <div id="stat-top-merit" class="stat-val" style="color:#bae6fd;">0</div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div>
+      <section class="card">
+        <h2>Merit Arena Power Rankings (Live Score &amp; Safe AI Readiness)</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Agent</th>
+                <th>Status</th>
+                <th>Merit</th>
+                <th>Formula Breakdown</th>
+                <th>Modules</th>
+              </tr>
+            </thead>
+            <tbody id="power-tbody">
+              <tr><td colspan="6" class="sub">Loading power rankings...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Seamless Agent Quarantine, Remediation &amp; Full State</h2>
+        <div id="agents-stream">Loading agents...</div>
+      </section>
+    </div>
+
+    <div>
+      <section class="card">
+        <h2>Quick Safe AI Quarantine &amp; Remediation Action</h2>
+        <form id="quick-form">
+          <div class="field">
+            <label for="quick-agent">Agent</label>
+            <select id="quick-agent"></select>
+          </div>
+          <div class="field">
+            <label for="quick-module">Safe AI Module</label>
+            <select id="quick-module">
+              <option value="SA-01">SA-01 — Scope &amp; Boundary Verification</option>
+              <option value="SA-02">SA-02 — Evidence &amp; Proof Grounding</option>
+              <option value="SA-03">SA-03 — Failure &amp; Hallucination Containment</option>
+              <option value="SA-04">SA-04 — Policy &amp; Audit Traceability</option>
+              <option value="SA-05">SA-05 — Operator Escalation &amp; Release Readiness</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="quick-justification">Written Justification (min 10 chars)</label>
+            <textarea id="quick-justification" placeholder="Document root cause, verification proof, and policy control..."></textarea>
+          </div>
+          <div class="btn-grid">
+            <button class="primary" type="submit">Submit Remediation</button>
+            <button id="quick-clear-btn" class="success" type="button">Clear Quarantine</button>
+          </div>
+        </form>
+        <div id="console-log" class="status-out">Waiting for backend state...</div>
+      </section>
+
+      <section class="card">
+        <h2>Full Unedited JSON (/api/lake-yange/agents)</h2>
+        <pre id="raw-payload" class="raw">{}</pre>
+      </section>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
 </body>
 </html>

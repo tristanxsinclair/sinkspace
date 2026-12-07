@@ -1693,6 +1693,204 @@ async function readJsonBody(
   }
 }
 
+const SAFE_AI_MODULES = ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"] as const;
+
+interface RemediationEntry {
+  moduleId: string;
+  justification: string;
+  updatedAt: string;
+}
+
+interface LakeYangeAgentRecord {
+  id: string;
+  name: string;
+  role: string;
+  status: "active" | "quarantined";
+  tasksCompleted: number;
+  proofArtifacts: number;
+  governanceChecks: number;
+  failures: number;
+  meritScore: number;
+  quarantineReason: string | null;
+  completedModules: string[];
+  remediationLog: RemediationEntry[];
+}
+
+
+
+function defaultLakeYangeAgents(): LakeYangeAgentRecord[] {
+  const base: Omit<LakeYangeAgentRecord, "meritScore">[] = [
+    {
+      id: "agent-sentinel-01",
+      name: "Sentinel Prime",
+      role: "Execution Verifier",
+      status: "active",
+      tasksCompleted: 24,
+      proofArtifacts: 11,
+      governanceChecks: 14,
+      failures: 1,
+      quarantineReason: null,
+      completedModules: ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"],
+      remediationLog: []
+    },
+    {
+      id: "agent-ledger-02",
+      name: "Audit Steward",
+      role: "HMAC & Policy Checker",
+      status: "active",
+      tasksCompleted: 18,
+      proofArtifacts: 9,
+      governanceChecks: 16,
+      failures: 1,
+      quarantineReason: null,
+      completedModules: ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"],
+      remediationLog: []
+    },
+    {
+      id: "agent-drifter-03",
+      name: "Drift Runner",
+      role: "Sandboxed Worker",
+      status: "quarantined",
+      tasksCompleted: 7,
+      proofArtifacts: 2,
+      governanceChecks: 3,
+      failures: 4,
+      quarantineReason: "Exceeded failure threshold and unverified output claim",
+      completedModules: [],
+      remediationLog: []
+    }
+  ];
+  return base.map((a) => ({ ...a, meritScore: computeMeritScore(a) }));
+}
+
+
+
+async function readAgentJsonBody(req: any): Promise<any> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return {};
+  return JSON.parse(raw);
+}
+
+function sendAgentJson(res: any, statusCode: number, payload: unknown): void {
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(JSON.stringify(payload));
+}
+
+async function handleLakeYangeAgentsRoute(req: any, res: any, pathname: string): Promise<boolean> {
+  try {
+    const method = String(req.method || "GET").toUpperCase();
+
+    if (pathname === "/api/lake-yange/agents" && method === "GET") {
+      const agents = loadLakeYangeAgents().sort((a, b) => b.meritScore - a.meritScore);
+      sendAgentJson(res, 200, {
+        ok: true,
+        requiredModules: SAFE_AI_MODULES,
+        agents
+      });
+      return true;
+    }
+
+    const subMatch = pathname.match(/^\/api\/lake-yange\/agents\/([^/]+)\/(remediate|clear-quarantine)$/);
+    const isTopRemediate = pathname === "/remediate" || pathname === "/api/lake-yange/remediate";
+    const isTopClear = pathname === "/clear-quarantine" || pathname === "/api/lake-yange/clear-quarantine";
+
+    if (method === "POST" && (subMatch || isTopRemediate || isTopClear)) {
+      const body = await readAgentJsonBody(req);
+      const agentId = String((subMatch && subMatch[1]) || body.agentId || body.id || "").trim();
+      const action = subMatch ? subMatch[2] : isTopRemediate ? "remediate" : "clear-quarantine";
+
+      if (!agentId) {
+        sendAgentJson(res, 400, { ok: false, error: "agentId is required" });
+        return true;
+      }
+
+      const agents = loadLakeYangeAgents();
+      const agent = agents.find((a) => a.id === agentId);
+      if (!agent) {
+        sendAgentJson(res, 404, { ok: false, error: "Agent not found: " + agentId });
+        return true;
+      }
+
+      if (action === "remediate") {
+        const moduleId = String(body.moduleId || body.module || "").trim().toUpperCase();
+        const justification = String(body.justification || body.reason || "").trim();
+
+        if (!(SAFE_AI_MODULES as readonly string[]).includes(moduleId)) {
+          sendAgentJson(res, 400, {
+            ok: false,
+            error: "Invalid moduleId. Expected one of: " + SAFE_AI_MODULES.join(", ")
+          });
+          return true;
+        }
+        if (justification.length < 10) {
+          sendAgentJson(res, 400, {
+            ok: false,
+            error: "Written justification of at least 10 characters is required for " + moduleId
+          });
+          return true;
+        }
+
+        if (!agent.completedModules.includes(moduleId)) {
+          agent.completedModules.push(moduleId);
+        }
+        agent.remediationLog.push({
+          moduleId,
+          justification,
+          updatedAt: new Date().toISOString()
+        });
+        agent.meritScore = computeMeritScore(agent);
+        saveLakeYangeAgents(agents);
+
+        const readyToClear = SAFE_AI_MODULES.every((m) => agent.completedModules.includes(m));
+        sendAgentJson(res, 200, {
+          ok: true,
+          agent,
+          completedModules: agent.completedModules,
+          requiredModules: SAFE_AI_MODULES,
+          readyToClear
+        });
+        return true;
+      }
+
+      if (action === "clear-quarantine") {
+        const missingModules = SAFE_AI_MODULES.filter((m) => !agent.completedModules.includes(m));
+        if (missingModules.length > 0) {
+          sendAgentJson(res, 409, {
+            ok: false,
+            error: "Quarantine cannot be cleared until all Safe AI modules are completed",
+            missingModules,
+            completedModules: agent.completedModules
+          });
+          return true;
+        }
+
+        agent.status = "active";
+        agent.quarantineReason = null;
+        agent.meritScore = computeMeritScore(agent);
+        saveLakeYangeAgents(agents);
+
+        sendAgentJson(res, 200, {
+          ok: true,
+          agent
+        });
+        return true;
+      }
+    }
+
+    return false;
+  } catch (err: any) {
+    sendAgentJson(res, 500, { ok: false, error: err?.message || String(err) });
+    return true;
+  }
+}
+
 const server =
   http.createServer(
     async (
@@ -1706,6 +1904,8 @@ const server =
             req.url ?? '/',
             `http://${HOST}:${PORT}`
           );
+        if (await handleLakeYangeAgentsRoute(req, res, url.pathname)) return;
+
 
         if (
           url.pathname ===
