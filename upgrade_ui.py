@@ -14,3 +14,15 @@ helper = """function renderProofSeal(item) {
     `<span class="proof-path">${path}</span></div>`;
 }
 """
+if "function renderProofSeal" not in src:
+    src = helper + "\n" + src
+
+old_q = '`${i.id} ${i.title} ${i.studyTrack} ${i.agentName} ${i.summary}`'
+new_q = '`${i.id} ${i.title} ${i.studyTrack} ${i.agentName} ${i.summary} ${i.proofSha256 || ""} ${i.proofArtifactPath || ""}`'
+assert old_q in src, "Search query target missing"
+src = src.replace(old_q, new_q, 1)
+
+old_card = '${refs}</div>`;'
+new_card = '${refs}${renderProofSeal(item)}</div>`;'
+assert old_card in src, "Library card target missing"
+src = src.replace(old_card, new_card, 1)
