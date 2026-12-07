@@ -1,307 +1,123 @@
 const MODULES = ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"];
-
-const state = {
-  agents: [],
-  requiredModules: MODULES,
-  raw: null,
-  selectedId: ""
-};
-
-const el = {
-  connPill: document.getElementById("conn-pill"),
-  refreshBtn: document.getElementById("refresh-btn"),
-  statTotal: document.getElementById("stat-total"),
-  statQuarantined: document.getElementById("stat-quarantined"),
-  statActive: document.getElementById("stat-active"),
-  statTopMerit: document.getElementById("stat-top-merit"),
-  powerTbody: document.getElementById("power-tbody"),
-  agentsStream: document.getElementById("agents-stream"),
-  quickForm: document.getElementById("quick-form"),
-  quickAgent: document.getElementById("quick-agent"),
-  quickModule: document.getElementById("quick-module"),
-  quickJustification: document.getElementById("quick-justification"),
-  quickClearBtn: document.getElementById("quick-clear-btn"),
-  consoleLog: document.getElementById("console-log"),
-  rawPayload: document.getElementById("raw-payload")
-};
-
-function esc(v) {
-  return String(v ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+const state = { agents: [], chat: [], tasks: [], library: [], liveFeed: [], raw: null, libFilter: "" };
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const shortTime = (iso) => { try { return iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""; } catch { return ""; } };
+const sortedAgents = () => [...state.agents].sort((a, b) => Number(b.score ?? b.meritScore ?? 0) - Number(a.score ?? a.meritScore ?? 0));
+const setStatus = (m) => { if ($("workbench-status")) $("workbench-status").textContent = m; };
+const logOut = (m, o) => { if ($("console-log")) $("console-log").textContent = o ? m + "\n" + JSON.stringify(o, null, 2) : m; };
+async function postJson(url, payload) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-lake-yange-operator": "console" }, body: JSON.stringify(payload) });
+  return { ok: res.ok, status: res.status, json: await res.json().catch(() => ({})) };
 }
-
-function logOut(msg, obj = null) {
-  if (!el.consoleLog) return;
-  el.consoleLog.textContent = obj ? msg + "\n" + JSON.stringify(obj, null, 2) : msg;
-}
-
-function breakdown(a) {
-  const t = Number(a.tasksCompleted || 0) * 10;
-  const p = Number(a.proofArtifacts || 0) * 25;
-  const g = Number(a.governanceChecks || 0) * 15;
-  const f = Number(a.failures || 0) * 30;
-  const q = a.status === "quarantined" ? 50 : 0;
-  return `+${t}t +${p}p +${g}g -${f}f -${q}q`;
-}
-
-function sortedAgents() {
-  return [...state.agents].sort((a, b) => Number(b.meritScore || 0) - Number(a.meritScore || 0));
-}
-
-function renderStats() {
-  const list = state.agents;
-  const qCount = list.filter((a) => a.status === "quarantined").length;
-  const activeCount = list.length - qCount;
-  const topScore = list.reduce((m, a) => Math.max(m, Number(a.meritScore || 0)), 0);
-
-  if (el.statTotal) el.statTotal.textContent = String(list.length);
-  if (el.statQuarantined) el.statQuarantined.textContent = String(qCount);
-  if (el.statActive) el.statActive.textContent = String(activeCount);
-  if (el.statTopMerit) el.statTopMerit.textContent = String(topScore);
-}
-
-function renderPowerTable() {
-  if (!el.powerTbody) return;
-  const rows = sortedAgents();
-  if (!rows.length) {
-    el.powerTbody.innerHTML = '<tr><td colspan="6" class="sub">No agents returned.</td></tr>';
-    return;
-  }
-  el.powerTbody.innerHTML = rows
-    .map((a, i) => {
-      const done = new Set((a.completedModules || []).map((m) => String(m).toUpperCase()));
-      const chips = state.requiredModules
-        .map((m) => `<span class="chip ${done.has(m) ? "chip-done" : "chip-miss"}">${m}</span>`)
-        .join("");
-      const badge = a.status === "quarantined" ? "badge-quarantined" : "badge-active";
-      return `
-        <tr>
-          <td class="mono"><strong>#${i + 1}</strong></td>
-          <td>
-            <div><strong>${esc(a.name || a.id)}</strong></div>
-            <div class="sub">${esc(a.id)} &bull; ${esc(a.role || "Agent")}</div>
-          </td>
-          <td><span class="badge ${badge}">${esc(a.status)}</span></td>
-          <td class="mono"><strong>${Number(a.meritScore ?? 0)}</strong></td>
-          <td class="mono sub">${esc(breakdown(a))}</td>
-          <td>${chips}</td>
-        </tr>
-      `;
-    })
-    .join("");
-}
-
-function renderAgentsStream() {
-  if (!el.agentsStream) return;
-  const rows = sortedAgents();
-  if (!rows.length) {
-    el.agentsStream.innerHTML = '<div class="sub">No agent records available.</div>';
-    return;
-  }
-
-  el.agentsStream.innerHTML = rows
-    .map((a) => {
-      const done = new Set((a.completedModules || []).map((m) => String(m).toUpperCase()));
-      const missing = state.requiredModules.filter((m) => !done.has(m));
-      const logs = Array.isArray(a.remediationLog) ? a.remediationLog : [];
-      const isQ = a.status === "quarantined";
-
-      const logsHtml = logs.length
-        ? logs
-            .map(
-              (entry) => `
-                <div class="log-row">
-                  <span class="mono"><strong>[${esc(entry.moduleId)}]</strong></span>
-                  <span class="sub">${esc(entry.updatedAt || "")}</span>
-                  <div>${esc(entry.justification)}</div>
-                </div>
-              `
-            )
-            .join("")
-        : '<div class="sub">No remediation justifications logged.</div>';
-
-      return `
-        <div class="agent-box ${isQ ? "is-quarantined" : ""}" data-agent-id="${esc(a.id)}">
-          <div class="row-flex" style="justify-content:space-between;">
-            <div>
-              <strong>${esc(a.name || a.id)}</strong> <span class="sub">(${esc(a.id)})</span>
-              <span class="badge ${isQ ? "badge-quarantined" : "badge-active"}">${esc(a.status)}</span>
-            </div>
-            <div class="mono">Merit: <strong>${Number(a.meritScore ?? 0)}</strong></div>
-          </div>
-          <div class="sub" style="margin-top:6px;">
-            Tasks: ${Number(a.tasksCompleted ?? 0)} &bull;
-            Proofs: ${Number(a.proofArtifacts ?? 0)} &bull;
-            Gov Checks: ${Number(a.governanceChecks ?? 0)} &bull;
-            Failures: ${Number(a.failures ?? 0)}
-          </div>
-          <div class="sub" style="margin-top:4px;">
-            Quarantine Reason: ${esc(a.quarantineReason || "none")} &bull;
-            Completed: ${esc([...done].join(", ") || "none")} &bull;
-            Missing: ${esc(missing.join(", ") || "none")}
-          </div>
-
-          <div class="inline-controls">
-            <select class="row-mod">
-              ${state.requiredModules
-                .map((m) => `<option value="${m}" ${missing[0] === m ? "selected" : ""}>${m}${done.has(m) ? " (done)" : ""}</option>`)
-                .join("")}
-            </select>
-            <input class="row-just" type="text" placeholder="Written justification (min 10 chars)..." />
-            <button class="sm primary row-rem-btn" type="button">Remediate</button>
-            <button class="sm success row-clr-btn" type="button">Clear Quarantine</button>
-          </div>
-
-          <div style="margin-top:8px;">
-            <div class="sub">Remediation Log (${logs.length}):</div>
-            ${logsHtml}
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-}
-
-function renderQuickSelect() {
-  if (!el.quickAgent) return;
-  const chosen = state.selectedId || (state.agents[0] && state.agents[0].id) || "";
-  el.quickAgent.innerHTML = state.agents
-    .map(
-      (a) =>
-        `<option value="${esc(a.id)}" ${a.id === chosen ? "selected" : ""}>${esc(a.name || a.id)} (${esc(a.id)}) — ${esc(a.status)}</option>`
-    )
-    .join("");
-  state.selectedId = el.quickAgent.value;
-}
-
 function renderAll() {
-  renderStats();
-  renderPowerTable();
-  renderAgentsStream();
-  renderQuickSelect();
-  if (el.rawPayload) {
-    el.rawPayload.textContent = JSON.stringify(state.raw ?? { agents: state.agents }, null, 2);
+  const list = state.agents, qCount = list.filter((a) => a.status === "quarantined").length;
+  const topScore = list.reduce((m, a) => Math.max(m, Number(a.score ?? a.meritScore ?? 0)), 0);
+  if ($("stat-active")) $("stat-active").textContent = String(list.length - qCount);
+  if ($("stat-quarantined")) $("stat-quarantined").textContent = String(qCount);
+  if ($("stat-tasks")) $("stat-tasks").textContent = String(state.tasks.length);
+  if ($("stat-intel")) $("stat-intel").textContent = String(state.library.length);
+  if ($("stat-top-merit")) $("stat-top-merit").textContent = String(topScore);
+  if ($("prime-chat-log")) {
+    $("prime-chat-log").innerHTML = state.chat.map((m) => `<div class="msg ${m.role === "operator" ? "msg-operator" : "msg-prime"}"><div class="msg-meta"><span><strong>${m.role === "operator" ? "TRISTAN" : "SINK PRIME"}</strong></span><span>${esc(shortTime(m.timestamp))}</span></div><div>${esc(m.text)}</div></div>`).join("") || '<div class="sub">No messages yet.</div>';
+    $("prime-chat-log").scrollTop = $("prime-chat-log").scrollHeight;
   }
+  if ($("live-feed-list")) $("live-feed-list").innerHTML = state.liveFeed.map((e) => `<div class="item-box"><div class="row-flex" style="justify-content:space-between;"><div><strong>${esc(e.agentName || e.agentId)}</strong> <span class="badge badge-track">${esc(e.studyTrack || "General")}</span></div><span class="sub">${esc(shortTime(e.timestamp))}</span></div><div style="margin-top:5px;">${esc(e.activity)}</div></div>`).join("") || '<div class="sub">No live events yet.</div>';
+  const rows = sortedAgents();
+  if ($("agent-profiles-list")) $("agent-profiles-list").innerHTML = rows.map((a) => {
+    const isQ = a.status === "quarantined", track = a.studyTrack || "Systems & Governance", focus = a.trainingFocus || "Verification", act = a.currentActivity || "Standing by";
+    const done = new Set((a.completedSafeAiModules || a.completedModules || []).map((m) => String(m).toUpperCase()));
+    const chips = MODULES.map((m) => `<span class="chip ${done.has(m) ? "chip-done" : "chip-miss"}">${m}</span>`).join("");
+    return `<div class="item-box ${isQ ? "is-quarantined" : ""}" style="margin-bottom:9px;" data-profile-agent="${esc(a.id)}"><div class="row-flex" style="justify-content:space-between;"><strong>#${a.rank || "-"} ${esc(a.name || a.id)}</strong><span class="badge ${isQ ? "badge-quarantined" : "badge-active"}">${esc(a.status)}</span></div><div style="margin-top:6px;"><span class="badge badge-track">Track: ${esc(track)}</span> <span class="badge badge-ref">Focus: ${esc(focus)}</span></div><div class="sub" style="margin-top:6px;"><strong>Live:</strong> ${esc(act)}</div><div style="margin-top:5px;">${chips}</div><div class="profile-edit-grid"><input class="prof-track" type="text" value="${esc(track)}" /><input class="prof-focus" type="text" value="${esc(focus)}" /><button class="sm primary prof-save-btn" type="button">Update</button></div></div>`;
+  }).join("");
+  const q = state.libFilter.trim().toLowerCase();
+  const filtered = q ? state.library.filter((i) => `${i.id} ${i.title} ${i.studyTrack} ${i.agentName} ${i.summary}`.toLowerCase().includes(q)) : state.library;
+  if ($("library-list")) $("library-list").innerHTML = filtered.map((item) => {
+    const refs = (item.referencedIds || []).length ? `<div class="sub" style="margin-top:5px;">Refs: ${item.referencedIds.map((r) => `<span class="badge badge-ref">${esc(r)}</span>`).join(" ")}</div>` : "";
+    return `<div class="item-box"><div class="row-flex" style="justify-content:space-between;"><span class="mono" style="color:#7dd3fc;"><strong>${esc(item.id)}</strong></span><span class="sub">${esc(item.agentName || item.agentId)}</span></div><div style="font-weight:700;margin-top:3px;">${esc(item.title)}</div><div style="margin-top:3px;"><span class="badge badge-track">${esc(item.studyTrack || "General")}</span></div><div style="margin-top:6px;color:#cbd5e1;">${esc(item.summary)}</div>${refs}</div>`;
+  }).join("") || '<div class="sub">No matching intelligence entries.</div>';
+  const opts = rows.map((a) => `<option value="${esc(a.id)}">${esc(a.name || a.id)} (${esc(a.status)})</option>`).join("");
+  if ($("res-agent")) $("res-agent").innerHTML = opts;
+  if ($("quick-agent")) $("quick-agent").innerHTML = opts;
+  if ($("power-tbody")) $("power-tbody").innerHTML = rows.map((a, i) => `<tr><td class="mono"><strong>#${i + 1}</strong></td><td><strong>${esc(a.name || a.id)}</strong></td><td>${esc(a.status)}</td><td class="mono">${Number(a.score ?? a.meritScore ?? 0)}</td><td>${esc(a.studyTrack || "General")}</td><td>${MODULES.map((m) => `<span class="chip ${(a.completedSafeAiModules || []).includes(m) ? "chip-done" : "chip-miss"}">${m}</span>`).join("")}</td></tr>`).join("");
+  if ($("agents-stream")) $("agents-stream").innerHTML = rows.map((a) => `<div class="item-box" style="margin-bottom:10px;" data-agent-id="${esc(a.id)}"><div class="row-flex" style="justify-content:space-between;"><strong>${esc(a.name || a.id)} (${esc(a.status)})</strong><span class="mono">Merit: ${Number(a.score ?? a.meritScore ?? 0)}</span></div><div class="inline-controls"><select class="row-mod">${MODULES.map((m) => `<option value="${m}">${m}</option>`).join("")}</select><input class="row-just" type="text" placeholder="Written justification (min 10 chars)..." /><button class="sm primary row-rem-btn" type="button">Remediate</button><button class="sm success row-clr-btn" type="button">Clear</button></div></div>`).join("");
+  if ($("raw-payload")) $("raw-payload").textContent = JSON.stringify(state.raw || {}, null, 2);
 }
-
-async function fetchState() {
+async function fetchOverview() {
   try {
-    const res = await fetch("/api/lake-yange/agents", { cache: "no-store" });
-    const text = await res.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Error(`Non-JSON response (HTTP ${res.status}): ${text.slice(0, 200)}`);
-    }
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${data.error || text}`);
-    }
-    state.raw = data;
-    state.agents = Array.isArray(data.agents) ? data.agents : Array.isArray(data) ? data : [];
-    state.requiredModules = Array.isArray(data.requiredModules) && data.requiredModules.length
-      ? data.requiredModules
-      : MODULES;
-    if (el.connPill) {
-      el.connPill.textContent = `Connected • ${state.agents.length} agents`;
-      el.connPill.className = "pill pill-ok";
-    }
+    const res = await fetch("/api/workbench/overview", { cache: "no-store" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    state.raw = data; state.agents = data.agents || []; state.chat = data.chat || [];
+    state.tasks = data.tasks || []; state.library = data.library || []; state.liveFeed = data.liveFeed || [];
+    if ($("conn-pill")) { $("conn-pill").textContent = `Online • ${state.agents.length} agents • ${state.library.length} intel`; $("conn-pill").className = "pill pill-ok"; }
     renderAll();
   } catch (err) {
-    if (el.connPill) {
-      el.connPill.textContent = "Load Error";
-      el.connPill.className = "pill pill-err";
-    }
-    if (el.powerTbody) {
-      el.powerTbody.innerHTML = `<tr><td colspan="6" class="mono" style="color:#fca5a5;">${esc(err.message)}</td></tr>`;
-    }
-    if (el.agentsStream) {
-      el.agentsStream.innerHTML = `<div class="mono" style="color:#fca5a5;">${esc(err.message)}</div>`;
-    }
-    logOut("Error loading /api/lake-yange/agents: " + err.message);
+    if ($("conn-pill")) { $("conn-pill").textContent = "Offline"; $("conn-pill").className = "pill pill-err"; }
+    setStatus("Sync error: " + err.message);
   }
 }
-
-async function sendPost(url, payload) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  const text = await res.text();
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = { raw: text };
-  }
-  return { ok: res.ok, status: res.status, json };
-}
-
-el.refreshBtn?.addEventListener("click", async () => {
-  await fetchState();
-  logOut("State reloaded from backend.");
+$("tab-workbench")?.addEventListener("click", () => {
+  $("tab-workbench").classList.add("active");
+  $("tab-arena").classList.remove("active");
+  $("view-workbench").classList.remove("hidden");
+  $("view-arena").classList.add("hidden");
 });
-
-el.quickAgent?.addEventListener("change", () => {
-  state.selectedId = el.quickAgent.value;
+$("tab-arena")?.addEventListener("click", () => {
+  $("tab-arena").classList.add("active");
+  $("tab-workbench").classList.remove("active");
+  $("view-arena").classList.remove("hidden");
+  $("view-workbench").classList.add("hidden");
 });
-
-el.quickForm?.addEventListener("submit", async (ev) => {
+$("refresh-btn")?.addEventListener("click", fetchOverview);
+$("lib-search")?.addEventListener("input", () => {
+  state.libFilter = $("lib-search").value;
+  renderAll();
+});
+$("prime-chat-form")?.addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const agentId = el.quickAgent?.value || state.selectedId;
-  const moduleId = el.quickModule?.value || "SA-01";
-  const justification = (el.quickJustification?.value || "").trim();
-  const r = await sendPost("/remediate", { agentId, moduleId, justification });
-  if (!r.ok) {
-    logOut(`Remediation failed (HTTP ${r.status}):`, r.json);
-    return;
-  }
-  if (el.quickJustification) el.quickJustification.value = "";
-  logOut(`Remediated ${agentId} [${moduleId}]:`, r.json);
-  await fetchState();
+  const message = ($("prime-chat-input")?.value || "").trim();
+  if (!message) return;
+  $("prime-chat-input").value = "";
+  state.chat.push({ role: "operator", text: message, timestamp: new Date().toISOString() });
+  renderAll();
+  const r = await postJson("/api/workbench/chat", { message });
+  if (!r.ok) return setStatus("Chat error: " + (r.json.error || r.status));
+  await fetchOverview();
 });
-
-el.quickClearBtn?.addEventListener("click", async () => {
-  const agentId = el.quickAgent?.value || state.selectedId;
-  const r = await sendPost("/clear-quarantine", { agentId });
-  if (!r.ok) {
-    logOut(`Clear quarantine blocked (HTTP ${r.status}):`, r.json);
-    return;
-  }
-  logOut(`Cleared quarantine for ${agentId}:`, r.json);
-  await fetchState();
+$("research-form")?.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const topic = ($("res-topic")?.value || "").trim();
+  if (!topic) return;
+  setStatus("Dispatching " + topic + "...");
+  const r = await postJson("/api/workbench/research", {
+    topic,
+    points: ($("res-points")?.value || "").trim(),
+    agentId: $("res-agent")?.value || "",
+    studyTrack: ($("res-track")?.value || "").trim()
+  });
+  if (!r.ok) return setStatus("Dispatch failed: " + (r.json.error || r.status));
+  $("res-topic").value = "";
+  $("res-points").value = "";
+  setStatus("Published " + (r.json.intel?.id || "intel") + " to Library!");
+  await fetchOverview();
 });
-
-el.agentsStream?.addEventListener("click", async (ev) => {
-  const btn = ev.target.closest("button");
-  if (!btn) return;
-  const box = ev.target.closest("[data-agent-id]");
-  const agentId = box?.getAttribute("data-agent-id");
-  if (!agentId) return;
-
-  if (btn.classList.contains("row-rem-btn")) {
-    const moduleId = box.querySelector(".row-mod")?.value || "SA-01";
-    const justification = (box.querySelector(".row-just")?.value || "").trim();
-    const r = await sendPost("/remediate", { agentId, moduleId, justification });
-    if (!r.ok) {
-      logOut(`Remediation failed for ${agentId} (HTTP ${r.status}):`, r.json);
-      return;
-    }
-    logOut(`Remediated ${agentId} [${moduleId}]:`, r.json);
-    await fetchState();
-  } else if (btn.classList.contains("row-clr-btn")) {
-    const r = await sendPost("/clear-quarantine", { agentId });
-    if (!r.ok) {
-      logOut(`Clear quarantine blocked for ${agentId} (HTTP ${r.status}):`, r.json);
-      return;
-    }
-    logOut(`Cleared quarantine for ${agentId}:`, r.json);
-    await fetchState();
-  }
+$("agent-profiles-list")?.addEventListener("click", async (ev) => {
+  if (!ev.target.closest(".prof-save-btn")) return;
+  const card = ev.target.closest("[data-profile-agent]");
+  const agentId = card?.getAttribute("data-profile-agent");
+  const r = await postJson("/api/workbench/agents/profile", {
+    agentId,
+    studyTrack: card?.querySelector(".prof-track")?.value || "",
+    trainingFocus: card?.querySelector(".prof-focus")?.value || ""
+  });
+  if (!r.ok) return setStatus("Profile error: " + (r.json.error || r.status));
+  setStatus("Updated profile for " + agentId);
+  await fetchOverview();
 });
-
-fetchState();
+$("quick-form")?.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const r = await postJson("/remediate", { agentId: $("quick-agent")?.value || "", moduleCode: $("quick-module")?.value || "SA-01", justification: ($("quick-justification")?.value || "").trim() });
+  logOut(r.ok ? "Remediated" : "Error " + r.status, r.json);
+  await fetchOverview();
+});
