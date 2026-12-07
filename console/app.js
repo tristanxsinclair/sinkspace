@@ -1,3 +1,10 @@
+function renderProofSeal(it){
+  if(!it||!it.proofArtifactPath)return "";
+  const full=String(it.proofSha256||"");
+  const short=full?full.slice(0,16):"unhashed";
+  const fp=esc(String(it.proofArtifactPath));
+  return `<div class="proof-seal" title="SHA-256: ${esc(full)}"><span class="proof-tag">SHA-256 VERIFIED</span><code class="proof-hash">${esc(short)}</code><span class="proof-path">${fp}</span></div>`;
+}
 const MODULES = ["SA-01", "SA-02", "SA-03", "SA-04", "SA-05"];
 const state = { agents: [], chat: [], tasks: [], library: [], liveFeed: [], raw: null, libFilter: "" };
 const $ = (id) => document.getElementById(id);
